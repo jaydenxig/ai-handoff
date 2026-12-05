@@ -51,6 +51,8 @@ function readCookie(req, name) {
   return m ? decodeURIComponent(m[1]) : '';
 }
 
+const EXT_ORIGIN_RE = /^(chrome-extension|moz-extension|extension|safari-web-extension):/i;
+
 export function isLocalHostHeader(host) {
   const h = String(host || '')
     .toLowerCase()
@@ -70,12 +72,12 @@ export function checkAccess(req, cfg, url) {
     } catch {
       return { ok: false, why: 'bad-origin' };
     }
-    const fromExtension = /^(chrome-extension|moz-extension|extension|safari-web-extension):$/.test(o.protocol);
+    const fromExtension = EXT_ORIGIN_RE.test(o.protocol);
     const sameOrigin = o.host.toLowerCase() === host;
     if (!fromExtension && !sameOrigin) return { ok: false, why: 'cross-origin' };
   }
   const site = req.headers['sec-fetch-site'];
-  if (site === 'cross-site' && !(origin && /^(chrome-extension|moz-extension|extension):/.test(origin))) {
+  if (site === 'cross-site' && !(origin && EXT_ORIGIN_RE.test(origin))) {
     return { ok: false, why: 'cross-site' };
   }
   if (isLocalHostHeader(host)) return { ok: true, local: true };
@@ -280,7 +282,7 @@ export function createHandler({ store, status = {}, onConfigChange = () => {}, l
     if (access.setCookie) {
       extraHeaders['Set-Cookie'] = `ht=${encodeURIComponent(cfg.lan.token)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`;
     }
-    if (req.headers.origin && /^(chrome-extension|moz-extension|extension):/.test(req.headers.origin)) {
+    if (req.headers.origin && EXT_ORIGIN_RE.test(req.headers.origin)) {
       extraHeaders['Access-Control-Allow-Origin'] = req.headers.origin;
       extraHeaders['Vary'] = 'Origin';
     }

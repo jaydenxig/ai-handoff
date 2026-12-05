@@ -83,7 +83,7 @@ try {
   $new = Join-Path $AppHome 'app.new'
   if (Test-Path $new) { Remove-Item -Recurse -Force $new }
   New-Item -ItemType Directory -Force -Path $new, (Join-Path $AppHome 'bin') | Out-Null
-  foreach ($item in @('core', 'extension', 'install.sh', 'install.ps1', 'package.json', 'README.md', 'README.en.md', 'LICENSE', 'INSTALL_FOR_AI.md', 'docs')) {
+  foreach ($item in @('core', 'extension', 'install.sh', 'install.ps1', 'package.json', 'README.md', 'README.en.md', 'LICENSE', 'INSTALL_FOR_AI.md', 'PRIVACY.md', 'docs')) {
     $p = Join-Path $src $item
     if (Test-Path $p) { Copy-Item -Recurse -Force $p $new }
   }

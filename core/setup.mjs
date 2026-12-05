@@ -221,6 +221,8 @@ function jsonTargets() {
     { id: 'claude-desktop', name: L('Claude 桌面版', 'Claude Desktop'), dir: appSupport('Claude'), file: appSupport('Claude', 'claude_desktop_config.json') },
     { id: 'cursor', name: 'Cursor', dir: path.join(homeDir(), '.cursor'), file: path.join(homeDir(), '.cursor', 'mcp.json') },
     { id: 'windsurf', name: 'Windsurf', dir: path.join(homeDir(), '.codeium', 'windsurf'), file: path.join(homeDir(), '.codeium', 'windsurf', 'mcp_config.json') },
+    { id: 'trae', name: 'Trae', dir: appSupport('Trae', 'User'), file: appSupport('Trae', 'User', 'mcp.json') },
+    { id: 'trae-cn', name: 'Trae CN', dir: appSupport('Trae CN', 'User'), file: appSupport('Trae CN', 'User', 'mcp.json') },
     { id: 'gemini-cli', name: 'Gemini CLI', dir: path.join(homeDir(), '.gemini'), file: path.join(homeDir(), '.gemini', 'settings.json') },
     { id: 'qwen-code', name: 'Qwen Code', dir: path.join(homeDir(), '.qwen'), file: path.join(homeDir(), '.qwen', 'settings.json') },
   ];

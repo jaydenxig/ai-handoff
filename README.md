@@ -4,7 +4,12 @@
 
 <p align="center">让每个 AI 都接得上你的进度：豆包、千问、Kimi、DeepSeek、元宝、ChatGPT、Gemini……<br>换一家 AI、开一个新对话，都不用再从头交代一遍。</p>
 
-<p align="center"><a href="README.en.md">English</a></p>
+<p align="center"><a href="README.en.md">English</a> · <a href="https://github.com/jaydenxig/ai-handoff/releases/latest">下载发布包</a> · <a href="PRIVACY.md">隐私政策</a></p>
+
+<p align="center">
+  <img src="assets/demo.gif" width="760" alt="交接单演示：豆包自动存回进度 → DeepSeek 新对话自动带上 → 档案柜实时同步"><br>
+  <sub>演示：在豆包里聊出进度自动存回 → 换 DeepSeek 开新对话自动带上 → 本地档案柜实时同步</sub>
+</p>
 
 ---
 
@@ -32,7 +37,7 @@
 | 你在哪里用 AI | 怎么带上交接单 | 进展怎么存回来 | 麻不麻烦 |
 | --- | --- | --- | --- |
 | **网页版**（豆包、千问、Kimi、DeepSeek、元宝、ChatGPT、Claude、Gemini） | 新对话发第一句话时，插件自动接在你的话后面一起发 | AI 在回复最后写出交接单，插件自动存 | 全自动 |
-| **能接连接器的电脑软件**（Claude 桌面版、Claude Code、Codex、Cursor、Windsurf、Gemini CLI、Qwen Code） | AI 自己去读 | AI 自己存 | 全自动 |
+| **能接连接器的电脑软件**（Claude 桌面版、Claude Code、Codex、Cursor、Windsurf、Trae / Trae CN、Gemini CLI、Qwen Code） | AI 自己去读 | AI 自己存 | 全自动 |
 | **其他电脑软件**（豆包、Kimi、千问、元宝、ChatGPT 等电脑版） | 按 <kbd>⌘/Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>1</kbd>，再粘贴 | 点一下"复制"，自动存 | 每次两下 |
 | **手机** | 扫码打开档案柜，点"复制开场包"，去 App 里粘贴 | 把交接单粘贴回档案柜 | 手动 |
 
@@ -61,6 +66,16 @@ irm https://raw.githubusercontent.com/jaydenxig/ai-handoff/main/install.ps1 | ie
 **更省事的办法**：如果你在用会跑命令的 AI（Claude Code、Codex、Cursor 之类），直接把这句话发给它，它会替你装：
 
 > 帮我安装 https://github.com/jaydenxig/ai-handoff
+
+<details>
+<summary>连不上 GitHub 或不想直接跑在线脚本？下载离线压缩包安装</summary>
+
+1. 打开 [Releases 页面](https://github.com/jaydenxig/ai-handoff/releases/latest)，下载最新的 `ai-handoff-v0.1.0.zip` 并解压。
+2. 在解压后的文件夹里运行安装脚本：
+   - **macOS / Linux**：终端执行 `sh install.sh`
+   - **Windows**：PowerShell 执行 `.\install.ps1`
+
+</details>
 
 安装程序会自己做完这些事，全程不用管：
 
@@ -142,13 +157,31 @@ irm https://raw.githubusercontent.com/jaydenxig/ai-handoff/main/install.ps1 | ie
 
 ### 能接连接器的电脑软件：全自动
 
-支持：Claude 桌面版、Claude Code、Codex、Cursor、Windsurf、Gemini CLI、Qwen Code。
+支持自动接入：Claude 桌面版、Claude Code、Codex、Cursor、Windsurf、Trae / Trae CN、Gemini CLI、Qwen Code。
 
 1. 安装时已经自动接好了（只接你电脑上装了的）。**装完把这些软件重启一次。**
 2. 第一次 AI 想读交接单时，软件会问你是否允许，选 **"总是允许"**。
 3. 之后开新对话，AI 会先读交接单再接着干；聊出进展，或者你说"收工"，AI 自己存回去。
 4. AI 偶尔没主动去读（看具体软件和模型）：提一句项目名，或者说"看看我的交接单"就行。
 5. 以后新装了这类软件：在终端运行一次 `handoff setup`，就会接上。
+
+<details>
+<summary>其他支持 MCP 的图形软件（如 Cherry Studio）怎么手动接入</summary>
+
+在软件的「设置 → MCP」里选择 **从 JSON 导入**，粘贴下面这段（把 `你的用户名` 换成你电脑的用户名；Windows 用 `%USERPROFILE%\.ai-handoff\bin\handoff.cmd`）：
+
+```json
+{
+  "mcpServers": {
+    "ai-handoff": {
+      "command": "/Users/你的用户名/.ai-handoff/bin/handoff",
+      "args": ["mcp"]
+    }
+  }
+}
+```
+
+</details>
 
 ### 其他电脑软件：每次两个小动作
 
@@ -206,6 +239,8 @@ AI-Handoff/
 ## 四、档案柜（管理页面）
 
 地址 <http://127.0.0.1:17171>，或运行 `handoff open`。
+
+![档案柜界面](assets/dashboard.png)
 
 - **左边**：关于我、所有项目（归档的收在下面）。
 - **项目页**：复制开场包 / 粘贴交接块 / 编辑原文 / 撤销上一次 / ⋯（归档、删除）。删除的项目也能在撤销里找回。
@@ -302,7 +337,7 @@ handoff uninstall      # 卸载
 - 每次自动修改前都会备份到 `.history/`，档案柜里随时可以撤销。
 - 手机访问默认关闭，打开后也必须有二维码里的密钥才能进。
 
-想让 claude.ai 网页版 / 手机 App、ChatGPT 用连接器直接读写交接单，需要自己开一个公网隧道，属于进阶用法，见 [docs/remote.md](docs/remote.md)。
+想让 claude.ai 网页版 / 手机 App、ChatGPT 用连接器直接读写交接单，需要自己开一个公网隧道，属于进阶用法，见 [docs/remote.md](docs/remote.md)。完整说明见 [隐私政策（PRIVACY.md）](PRIVACY.md)。
 
 ---
 

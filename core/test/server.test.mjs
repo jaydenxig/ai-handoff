@@ -79,6 +79,21 @@ test('浏览器插件可以访问，并拿到 CORS 头', async () => {
   assert.equal(r.headers['access-control-allow-origin'], origin);
 });
 
+test('Safari 扩展携带 cross-site 头也可访问，非扩展域名被拒', async () => {
+  const origin = 'safari-web-extension://test-id';
+  const ok = await req('POST', '/api/ping', {
+    headers: { Origin: origin, 'Sec-Fetch-Site': 'cross-site' },
+    body: { version: '0.1.0', browser: 'Safari' },
+  });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers['access-control-allow-origin'], origin);
+
+  const bad = await req('GET', '/api/state', {
+    headers: { 'Sec-Fetch-Site': 'cross-site' },
+  });
+  assert.equal(bad.status, 403);
+});
+
 test('抓取 → 开场包 → 撤销 全流程', async () => {
   const cap = await req('POST', '/api/capture', { body: { text: '回复正文……\n【交接单】店铺改版\n进度：首页做完\n下一步：详情页', source: '豆包' } });
   assert.deepEqual(cap.json.results, [{ project: '店铺改版', created: true, changed: true }]);

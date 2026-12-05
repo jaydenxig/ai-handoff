@@ -60,7 +60,7 @@ if [ -z "$NODE" ]; then
     x86_64 | amd64) arch=x64 ;;
     *) die "暂不支持这个 CPU：$(uname -m)" ;;
   esac
-  say "· 没找到 Node.js 18+，下载一份便携版（只放在 $APP_HOME/node，不改系统）"
+  say "· 没找到 Node.js 18+，下载一份便携版（只放在 ${APP_HOME}/node，不改系统）"
   got=""
   for base in "https://nodejs.org/dist" "https://npmmirror.com/mirrors/node"; do
     if fetch "$base/latest-v$NODE_LINE.x/SHASUMS256.txt" "$TMP/sums" 2>/dev/null; then
@@ -77,7 +77,7 @@ if [ -z "$NODE" ]; then
   rm -rf "$APP_HOME/node" && mkdir -p "$APP_HOME" && mv "$TMP/node" "$APP_HOME/node"
   NODE="$APP_HOME/node/bin/node"
 fi
-say "· Node.js：$NODE（$("$NODE" -v)）"
+say "· Node.js：${NODE}（$("${NODE}" -v)）"
 
 # ---------- 2. 程序本身 ----------
 SRC=""
@@ -99,7 +99,7 @@ fi
 mkdir -p "$APP_HOME/bin"
 rm -rf "$APP_HOME/app.new"
 mkdir -p "$APP_HOME/app.new"
-for item in core extension install.sh install.ps1 package.json README.md README.en.md LICENSE INSTALL_FOR_AI.md docs; do
+for item in core extension install.sh install.ps1 package.json README.md README.en.md LICENSE INSTALL_FOR_AI.md PRIVACY.md docs; do
   if [ -e "$SRC/$item" ]; then cp -R "$SRC/$item" "$APP_HOME/app.new/"; fi
 done
 rm -rf "$APP_HOME/app.new/core/test"
