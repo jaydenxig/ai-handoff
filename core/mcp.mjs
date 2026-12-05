@@ -15,6 +15,7 @@ const INSTRUCTIONS_ZH = [
   '1. 开始一段新对话，或者用户提到某个项目时，先调用 handoff_get 读一下，然后直接接着干，不用复述。',
   '2. 某个项目有了实质进展（做完一步、定了一件事、换了方向），或者用户说「收工」，调用 handoff_save 存进去。',
   '3. 项目名尽量沿用交接单里已有的名字。',
+  '4. 如果了解到用户新的长期身份、业务方向或沟通偏好，调用 handoff_update_profile 更新「关于我」。',
 ].join('\n');
 
 const TOOLS = [
@@ -51,6 +52,19 @@ const TOOLS = [
     },
   },
   {
+    name: 'handoff_update_profile',
+    title: '更新关于我',
+    description:
+      '把用户新明确的长期背景、工作重心或沟通偏好追加/更新到「关于我」档案中（自动去重和备份）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        items: { type: 'array', items: { type: 'string' }, description: '要记下的个人背景或偏好，每条一句' },
+      },
+      required: ['items'],
+    },
+  },
+  {
     name: 'handoff_list',
     title: '列出项目',
     description: '列出交接单里的所有项目和各自的进度。',
@@ -76,6 +90,12 @@ function callTool(name, args, { store, source }) {
     const r = store.saveStructured(args, source);
     if (!r.changed) return text(`「${r.project}」和交接单里的一样，没有变化。`);
     return text(`${r.created ? '已新建' : '已更新'}「${r.project}」的交接单。`);
+  }
+  if (name === 'handoff_update_profile') {
+    const items = Array.isArray(args.items) ? args.items : args.item ? [args.item] : [];
+    const r = store.updateProfileItems(items, source);
+    if (!r.changed) return text('「关于我」里已经有这些内容，没有变化。');
+    return text(`已更新「关于我」（新增 ${r.added.length} 条，更新 ${r.updated.length} 条）。`);
   }
   if (name === 'handoff_list') {
     const list = store.listProjects();

@@ -42,13 +42,20 @@ async function hello(force) {
   try {
     const r = await core('/api/ping', { version: VERSION, browser: browserName() });
     lastPing = Date.now();
-    lastSettings = { online: true, autoInject: r.autoInject, fallback: r.fallback, lang: r.lang };
+    lastSettings = {
+      online: true,
+      autoInject: r.autoInject,
+      fallback: r.fallback,
+      lang: r.lang,
+      profileEmpty: !!r.profileEmpty,
+      projectCount: Number(r.projectCount || 0),
+    };
     await store.set('settings', lastSettings);
     flushQueue();
   } catch {
     const cached = await store.get('settings');
     const ctx = await store.get('ctx:overview');
-    lastSettings = { ...(cached || { autoInject: true, fallback: 'overview', lang: 'zh' }), online: false, cached: !!ctx };
+    lastSettings = { ...(cached || { autoInject: true, fallback: 'overview', lang: 'zh', profileEmpty: false, projectCount: 0 }), online: false, cached: !!ctx };
     lastPing = Date.now() - 25000; // 离线时 5 秒后再试
   }
   return lastSettings;
@@ -99,7 +106,19 @@ async function copy(text) {
 async function handle(msg) {
   switch (msg?.type) {
     case 'hello':
-      return hello();
+      return hello(!!msg.force);
+    case 'migratePrompt':
+      try {
+        return await core('/api/migrate-prompt');
+      } catch {
+        return null;
+      }
+    case 'undoProfile':
+      try {
+        return await core('/api/undo', { name: '__profile__' });
+      } catch {
+        return null;
+      }
     case 'context':
       return getContext(msg);
     case 'match':

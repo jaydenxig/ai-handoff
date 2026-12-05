@@ -34,9 +34,10 @@
   }
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const MARK = /【\s*交接单\s*】|\[\s*交接单\s*\]|\[\s*handoff\s*\]/i;
-  const REAL_MARK = /(?:【\s*交接单\s*】|\[\s*交接单\s*\]|\[\s*handoff\s*\])[ \t]*[^<＜\s]/i;
+  const MARK = /【\s*(?:交接单|关于我(?:更新)?)\s*】|\[\s*(?:交接单|handoff|关于我(?:更新)?|about\s+me)\s*\]/i;
+  const REAL_MARK = /(?:【\s*(?:交接单|关于我(?:更新)?)\s*】|\[\s*(?:交接单|handoff|关于我(?:更新)?|about\s+me)\s*\])[ \t]*(?:\n|[^<＜\s])/i;
   const CTX_MARK = /以下是我的「交接单」|Below is my Handoff sheet|我在用「交接单」|I use Handoff/;
+  const FOLD_START_RE = /[—─-]{2,}\s*(?:以下是我的「交接单」|Below is my Handoff sheet|我在用「交接单」|I use Handoff)/;
 
   const TXT = {
     zh: {
@@ -60,6 +61,14 @@
       notSent: '交接单已放进输入框，请再按一次发送',
       cantInsert: '没能自动放进输入框，开场包已复制：粘贴到你的话后面再发送',
       cached: '（交接单没在运行，用的是上次的内容）',
+      migratePill: (s) => `✨ 把我在${s}的记忆搬进来`,
+      migrateMenu: (s) => `✨ 从${s}搬家（导入旧记忆）`,
+      migrateSent: (s) => `已发出搬家指令，等${s}回复完会自动存进档案柜`,
+      migrateNotSent: '搬家指令已放进输入框，按一次发送就行',
+      migrateNonEmpty: '输入框里已有内容：搬家咒语已复制，可新开窗口粘贴发送',
+      aboutMeLabel: '「关于我」',
+      foldExpand: '📎 已附带交接单（点击展开）',
+      foldCollapse: '📎 收起交接单',
     },
     en: {
       brand: 'Handoff',
@@ -82,6 +91,14 @@
       notSent: 'Handoff is in the box — press send again',
       cantInsert: "Couldn't insert automatically. Context copied — paste it after your message and send",
       cached: '(Handoff is offline — using the last copy)',
+      migratePill: (s) => `✨ Import memory from ${s}`,
+      migrateMenu: (s) => `✨ Import memory from ${s}`,
+      migrateSent: (s) => `Migration prompt sent — ${s}'s reply will save automatically`,
+      migrateNotSent: 'Migration prompt is in the box — press send once',
+      migrateNonEmpty: 'Input is not empty — migration prompt copied to clipboard',
+      aboutMeLabel: '"About me"',
+      foldExpand: '📎 Handoff attached (click to expand)',
+      foldCollapse: '📎 Hide handoff',
     },
   };
   let T = TXT.zh;
@@ -411,9 +428,10 @@
     const md = document.querySelectorAll('[class*="markdown" i], [class*="message-content" i], [data-message-author-role="assistant"]');
     for (const el of [...md].slice(-4)) els.add(el);
     for (const el of els) {
-      if (ours(el) || el.closest('[contenteditable="true"], textarea')) continue;
+      if (ours(el) || el.closest('[contenteditable="true"], textarea, [data-handoff-folded]')) continue;
       if (el.querySelector && [...els].some((o) => o !== el && el.contains(o) && o.tagName === 'PRE')) continue;
       const text = el.innerText || '';
+      if (CTX_MARK.test(text)) continue;
       if (!REAL_MARK.test(text)) continue;
       const i = text.search(REAL_MARK);
       const seg = text.slice(i, i + 3000);
@@ -425,6 +443,7 @@
   let scanTimer = null;
   let firstMutationAt = 0;
   function scheduleScan() {
+    scheduleFold();
     if (Date.now() - st.lastSendAt > 20 * 60 * 1000) return;
     const now = Date.now();
     if (!scanTimer) firstMutationAt = now;
@@ -452,11 +471,20 @@
       st.seen.add(b.key);
       const res = await bridge({ type: 'capture', text: b.text, source: SITE.name });
       const changed = (res?.results || []).filter((x) => x.changed);
-      if (changed.length) {
-        const names = changed.map((x) => `「${x.project}」`).join('');
+      const profChanged = !!res?.profile?.changed;
+      if (changed.length || profChanged) {
+        if (profChanged) st.settings.profileEmpty = false;
+        if (changed.length) st.settings.projectCount = Math.max(1, st.settings.projectCount || 0);
+        bridge({ type: 'hello', force: true });
+        renderPill();
+        const names = [
+          ...(profChanged ? [T.aboutMeLabel] : []),
+          ...changed.map((x) => `「${x.project}」`),
+        ].join('');
         toast(T.saved(names, changed.some((x) => x.created)), {
           label: T.undo,
           run: async () => {
+            if (profChanged) await bridge({ type: 'undoProfile' });
             for (const x of changed) await bridge({ type: 'undo', name: x.project });
             toast(T.undone);
           },
@@ -464,6 +492,110 @@
       }
     }
     for (const [k, t0] of st.pending) if (now - t0 > 60000) st.pending.delete(k);
+  }
+
+  // ---------- 网页端气泡自动折叠附带的交接单 ----------
+  let foldTimer = null;
+  function scheduleFold() {
+    clearTimeout(foldTimer);
+    foldTimer = setTimeout(foldInjectedMessages, 180);
+  }
+
+  function makeFoldBtn(onToggle) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-handoff-ui', '');
+    btn.setAttribute('data-handoff-fold-btn', '');
+    btn.textContent = T.foldExpand;
+    btn.style.cssText = [
+      'display:inline-flex', 'align-items:center', 'gap:4px', 'margin-top:6px',
+      'padding:3px 10px', 'border-radius:999px', 'font-size:12px', 'line-height:1.4',
+      'cursor:pointer', 'border:1px solid rgba(128,128,128,.28)',
+      'background:rgba(128,128,128,.12)', 'color:inherit', 'opacity:.85',
+    ].join(';');
+    let expanded = false;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      expanded = !expanded;
+      btn.textContent = expanded ? T.foldCollapse : T.foldExpand;
+      onToggle(expanded);
+    });
+    return btn;
+  }
+
+  function foldInjectedMessages() {
+    if (!document.body) return;
+    try {
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      const targets = [];
+      let n;
+      while ((n = walker.nextNode())) {
+        if (!n.nodeValue || !FOLD_START_RE.test(n.nodeValue)) continue;
+        const p = n.parentElement;
+        if (!p || ours(p) || p.closest('[contenteditable="true"], textarea, pre, code, script, style, [data-handoff-folded]')) continue;
+        targets.push(n);
+      }
+      for (const tn of targets) {
+        if (!document.contains(tn)) continue;
+        const m = FOLD_START_RE.exec(tn.nodeValue || '');
+        if (!m) continue;
+        const beforeText = tn.nodeValue.slice(0, m.index).trim();
+        if (beforeText) {
+          // 形态 A：提问与交接单在同一个文本节点里
+          const tail = tn.splitText(m.index);
+          tn.nodeValue = tn.nodeValue.replace(/[\s\n]+$/, '');
+          const wrap = document.createElement('span');
+          wrap.setAttribute('data-handoff-folded', 'body');
+          wrap.style.display = 'none';
+          const parent = tn.parentNode;
+          parent.insertBefore(wrap, tail);
+          wrap.appendChild(tail);
+          const extraHidden = [];
+          let sib = wrap.nextElementSibling;
+          while (sib && extraHidden.length < 25) {
+            if (!ours(sib) && /(?:【关于我】|【项目：|【我手上的项目】|【规矩】|\[About me\]|\[Project:|\[My projects\]|\[Rule\]|【交接单】|\[HANDOFF\])/i.test(sib.innerText || '')) {
+              sib.setAttribute('data-handoff-folded', 'item');
+              sib.style.display = 'none';
+              extraHidden.push(sib);
+              sib = sib.nextElementSibling;
+            } else break;
+          }
+          const br = document.createElement('br');
+          parent.insertBefore(br, wrap);
+          const btn = makeFoldBtn((open) => {
+            wrap.style.display = open ? '' : 'none';
+            for (const el of extraHidden) el.style.display = open ? '' : 'none';
+          });
+          parent.insertBefore(btn, wrap);
+          continue;
+        }
+        // 形态 B：分隔线单独占一块（如 <p>）
+        let block = tn.parentElement;
+        while (block && block.parentElement && block.parentElement !== document.body && getComputedStyle(block).display === 'inline') {
+          block = block.parentElement;
+        }
+        if (!block || !block.parentElement || block.parentElement === document.body) continue;
+        const parent = block.parentElement;
+        const kids = [...parent.children];
+        const idx = kids.indexOf(block);
+        if (idx <= 0) continue; // 前面没有用户提问块则宁可不折，防止误伤
+        const prevText = kids.slice(0, idx).map((el) => (el.innerText || '').trim()).join('');
+        if (!prevText) continue;
+        const hidden = [];
+        for (let i = idx; i < kids.length && hidden.length < 30; i++) {
+          const el = kids[i];
+          if (ours(el)) continue;
+          el.setAttribute('data-handoff-folded', 'item');
+          el.style.display = 'none';
+          hidden.push(el);
+        }
+        if (!hidden.length) continue;
+        const btn = makeFoldBtn((open) => {
+          for (const el of hidden) el.style.display = open ? '' : 'none';
+        });
+        parent.insertBefore(btn, block);
+      }
+    } catch {}
   }
 
   // ---------- 页面上的小部件（藏在 Shadow DOM 里，不影响网页样式） ----------
@@ -522,6 +654,7 @@
     root.querySelector('.menu').addEventListener('mousedown', (e) => e.preventDefault());
     root.querySelector('.label-btn').addEventListener('click', (e) => {
       e.stopPropagation();
+      if (isMigrateHint()) return runMigrate();
       toggleMenu();
     });
     root.querySelector('.x').addEventListener('click', (e) => {
@@ -539,10 +672,74 @@
     });
   }
 
+  function isMigrateHint() {
+    return (
+      st.settings.online &&
+      st.settings.profileEmpty &&
+      !st.settings.projectCount &&
+      !st.injected &&
+      !st.choice &&
+      st.armed &&
+      st.settings.autoInject
+    );
+  }
+
+  function findAnyEditor() {
+    if (st.editor && document.contains(st.editor)) return st.editor;
+    for (const c of document.querySelectorAll('textarea, [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]')) {
+      const ed = editorFromNode(c);
+      if (ed) return ed;
+    }
+    return null;
+  }
+
+  async function runMigrate() {
+    hideMenu();
+    const res = await bridge({ type: 'migratePrompt' });
+    const prompt = res?.prompt;
+    if (!prompt) return toast(`${T.offline}：${T.offlineTip}`);
+    const ed = findAnyEditor();
+    if (!ed || readEditor(ed).trim()) {
+      await copyText(prompt);
+      return toast(T.migrateNonEmpty);
+    }
+    st.editor = ed;
+    st.injected = true;
+    noteSend();
+    renderPill();
+    const ok = await appendText(ed, prompt);
+    if (!ok) {
+      await copyText(prompt);
+      return toast(T.migrateNonEmpty);
+    }
+    await sleep(80);
+    st.bypass = true;
+    try {
+      fireEnter(ed);
+    } finally {
+      st.bypass = false;
+    }
+    let sent = await waitSent(ed, 900);
+    if (!sent && SITE.clickFallback) {
+      const btn = findSendButton(ed);
+      if (btn) {
+        st.bypass = true;
+        try {
+          btn.click();
+        } finally {
+          st.bypass = false;
+        }
+        sent = await waitSent(ed, 1800);
+      }
+    }
+    toast(sent ? T.migrateSent(SITE.name) : T.migrateNotSent);
+  }
+
   function labelFor() {
     if (!st.settings.online && !st.settings.cached) return T.offline;
     if (st.injected) return null;
     if (st.choice?.skip) return T.off;
+    if (isMigrateHint()) return T.migratePill(SITE.name);
     const auto = st.choice?.mode === 'auto' || !st.choice;
     if (st.choice?.project) return `${T.brand} · ${st.choice.project}`;
     if (st.choice?.mode === 'overview') return `${T.brand} · ${T.overview}`;
@@ -616,6 +813,7 @@
       <button data-m="overview">${T.menuOverview}</button>
       <button data-m="profile">${T.menuProfile}</button>
       <button data-m="skip">${T.menuOff}</button><hr>
+      <button data-m="migrate">${T.migrateMenu(SITE.name)}</button>
       <button data-m="open">${T.menuOpen}</button>`;
     menu.querySelectorAll('button').forEach((b) =>
       b.addEventListener('click', (e) => {
@@ -625,6 +823,8 @@
           st.choice = { mode: 'project', project: b.dataset.p };
         } else if (b.dataset.m === 'skip') {
           st.choice = { skip: true };
+        } else if (b.dataset.m === 'migrate') {
+          return runMigrate();
         } else if (b.dataset.m === 'open') {
           bridge({ type: 'openApp' });
         } else {
@@ -729,6 +929,7 @@
     setInterval(() => {
       if (location.href !== st.url) onUrlChange();
       positionUI();
+      foldInjectedMessages();
     }, 400);
     window.addEventListener('resize', positionUI);
     document.addEventListener('scroll', positionUI, true);

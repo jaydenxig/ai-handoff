@@ -144,7 +144,7 @@ test('远程连接器：密钥不对就是 404，对了能用', async () => {
   const token = JSON.parse(fs.readFileSync(path.join(DATA, '.config.json'), 'utf8')).mcpToken;
   const r = await req('POST', `/mcp/${token}`, { headers: { Host: 'abc.trycloudflare.com' }, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json.result.tools.map((x) => x.name), ['handoff_get', 'handoff_save', 'handoff_list']);
+  assert.deepEqual(r.json.result.tools.map((x) => x.name), ['handoff_get', 'handoff_save', 'handoff_update_profile', 'handoff_list']);
 });
 
 test('静态文件不能越界读', async () => {
@@ -185,4 +185,53 @@ test('MCP 本机模式：读、写、列', async () => {
   assert.equal(byId[5].error.code, -32601);
   const saved = fs.readFileSync(path.join(DATA, 'projects', '小说.md'), 'utf8');
   assert.match(saved, /TestClient/, '记录里写明是哪个软件存的');
+});
+
+test('v0.2 接口：搬家咒语、本机导入、关于我撤销、局域网禁读本机文件', async () => {
+  const mp = await req('GET', '/api/migrate-prompt');
+  assert.equal(mp.status, 200);
+  assert.match(mp.json.prompt, /【关于我】/);
+
+  const imp = await req('POST', '/api/import-local', { body: { items: ['我是产品设计师', '回答先给结论'] } });
+  assert.equal(imp.status, 200);
+  assert.equal(imp.json.changed, true);
+
+  const st1 = await req('GET', '/api/state');
+  assert.equal(st1.json.profileEmpty, false);
+  assert.match(st1.json.profile, /我是产品设计师/);
+
+  const undone = await req('POST', '/api/undo', { body: { name: '__profile__' } });
+  assert.equal(undone.status, 200);
+  assert.equal(undone.json.profile, true);
+
+  // 局域网无权调用 /api/discover
+  await req('PUT', '/api/config', { body: { lan: { enabled: true } } });
+  await new Promise((r) => setTimeout(r, 300));
+  const token = JSON.parse(fs.readFileSync(path.join(DATA, '.config.json'), 'utf8')).lan.token;
+  const lanHost = { Host: `192.168.1.50:${PORT}` };
+  const c = (await req('GET', `/?t=${token}`, { headers: lanHost })).headers['set-cookie'][0].split(';')[0];
+  const denied = await req('GET', '/api/discover', { headers: { ...lanHost, Cookie: c } });
+  assert.equal(denied.status, 403);
+  await req('PUT', '/api/config', { body: { lan: { enabled: false } } });
+  await new Promise((r) => setTimeout(r, 300));
+});
+
+test('MCP：handoff_update_profile 可更新关于我', async () => {
+  const p = spawn(process.execPath, [path.join(ROOT, 'core/cli.mjs'), 'mcp'], { env: { ...process.env, HANDOFF_DATA: DATA }, stdio: ['pipe', 'pipe', 'inherit'] });
+  const lines = [];
+  let buf = '';
+  p.stdout.on('data', (c) => {
+    buf += c;
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      lines.push(JSON.parse(buf.slice(0, i)));
+      buf = buf.slice(i + 1);
+    }
+  });
+  const sendMsg = (m) => p.stdin.write(JSON.stringify(m) + '\n');
+  sendMsg({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Cursor', version: '1' } } });
+  sendMsg({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'handoff_update_profile', arguments: { items: ['擅长产品增长'] } } });
+  for (let i = 0; i < 40 && lines.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+  p.kill();
+  assert.match(lines.find((l) => l.id === 2).result.content[0].text, /已更新「关于我」/);
 });

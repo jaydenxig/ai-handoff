@@ -85,11 +85,13 @@ async function start() {
       onText: (text) => {
         const r = store.capture(text, store.config().lang === 'en' ? 'Clipboard' : '剪贴板');
         const changed = r.results.filter((x) => x.changed);
-        if (changed.length && store.config().notify) {
-          const names = changed.map((x) => `「${x.project}」`).join('');
-          notify('交接单', `已存进 ${names}${changed.some((x) => x.created) ? '（新项目）' : ''}`);
+        const targets = [];
+        if (r.profile?.changed) targets.push('「关于我」');
+        for (const x of changed) targets.push(`「${x.project}」`);
+        if (targets.length && store.config().notify) {
+          notify('交接单', `已存进 ${targets.join('、')}${changed.some((x) => x.created) ? '（新项目）' : ''}`);
         }
-        if (changed.length) log(`[clipboard] 存进 ${changed.map((x) => x.project).join(', ')}`);
+        if (targets.length) log(`[clipboard] 存进 ${targets.join(', ')}`);
       },
     });
     status.clipboard = { running: watcher.running, method: watcher.method };
@@ -182,9 +184,10 @@ async function main() {
       const input = (await readStdin()) ?? (await readClipboard());
       const r = store.capture(input || '', has('--source') ? args[args.indexOf('--source') + 1] : '命令行');
       if (!r.found) {
-        console.log('没找到交接块（要有【交接单】开头的那几行）。');
+        console.log('没找到交接块（要有【交接单】或【关于我】开头的那几行）。');
         process.exit(1);
       }
+      if (r.profile?.changed) console.log(`✓ 更新「关于我」（新增 ${r.profile.added.length} 条，更新 ${r.profile.updated.length} 条）`);
       for (const x of r.results) console.log(`${x.changed ? (x.created ? '✓ 新建' : '✓ 更新') : '· 没变化'}「${x.project}」`);
       return;
     }

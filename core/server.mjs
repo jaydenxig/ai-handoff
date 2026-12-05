@@ -16,6 +16,8 @@ import { spawn } from 'node:child_process';
 import { VERSION, repoRoot } from './lib/paths.mjs';
 import { parseProject } from './lib/format.mjs';
 import { normKey } from './lib/text.mjs';
+import { tr } from './lib/i18n.mjs';
+import { discoverLocalSources } from './lib/discover.mjs';
 import { handleRpc } from './mcp.mjs';
 
 const WEB_DIR = path.join(repoRoot, 'core', 'web');
@@ -168,6 +170,8 @@ export function createHandler({ store, status = {}, onConfigChange = () => {}, l
         clipboard: status.clipboard || { running: false },
         mcp: status.mcp || null,
         profile: store.readProfile(),
+        profileEmpty: store.profileIsEmpty(),
+        profileHistoryCount: store.history('关于我').filter((h) => h.tag === 'before').length,
         projects: store.listProjects().map(({ mtime, ...p }) => p),
       };
     },
@@ -224,8 +228,23 @@ export function createHandler({ store, status = {}, onConfigChange = () => {}, l
 
     'POST /api/capture': (b) => {
       const r = store.capture(String(b.text || ''), String(b.source || '').slice(0, 20));
-      if (r.results.some((x) => x.changed)) status.onCaptured?.(r, b.source);
+      if (r.profile?.changed || r.results.some((x) => x.changed)) status.onCaptured?.(r, b.source);
       return r;
+    },
+
+    'GET /api/migrate-prompt': () => ({
+      prompt: tr(store.config().lang).migratePrompt,
+    }),
+
+    'GET /api/discover': (_b, ctx) => {
+      if (!ctx.local) throw Object.assign(new Error('只能在电脑上读取本机文件'), { status: 403 });
+      return { sources: discoverLocalSources() };
+    },
+
+    'POST /api/import-local': (b, ctx) => {
+      if (!ctx.local) throw Object.assign(new Error('只能在电脑上导入本机文件'), { status: 403 });
+      const items = Array.isArray(b.items) ? b.items : [];
+      return { ok: true, ...store.updateProfileItems(items, '本地导入') };
     },
 
     'PUT /api/config': (b) => {
@@ -240,7 +259,15 @@ export function createHandler({ store, status = {}, onConfigChange = () => {}, l
       seen.extensionVersion = String(b.version || '').slice(0, 20);
       seen.browser = String(b.browser || '').slice(0, 40);
       const cfg = store.config();
-      return { ok: true, version: VERSION, autoInject: cfg.autoInject, fallback: cfg.fallback, lang: cfg.lang };
+      return {
+        ok: true,
+        version: VERSION,
+        autoInject: cfg.autoInject,
+        fallback: cfg.fallback,
+        lang: cfg.lang,
+        profileEmpty: store.profileIsEmpty(),
+        projectCount: store.listProjects().filter((p) => !p.archived).length,
+      };
     },
 
     'POST /api/open-folder': (b, ctx) => {

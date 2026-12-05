@@ -9,10 +9,14 @@
 // AI 写出来的东西五花八门：加粗、列表符号、全角半角冒号、项目名另起一行……
 // 这里尽量都认。模板里的占位符（<项目名> 这种）一律不当真。
 
-import { splitItems } from './text.mjs';
+import { splitItems, normKey } from './text.mjs';
 
 const START = /(?:【\s*交接单\s*】|\[\s*交接单\s*\]|【\s*handoff\s*】|\[\s*handoff\s*\])/i;
-const END = /^\s*(?:【\s*\/\s*交接单\s*】|\[\s*\/\s*(?:交接单|handoff)\s*\]|```+|~~~+)\s*$/i;
+const END = /^\s*(?:【\s*\/\s*交接单\s*】|\[\s*\/\s*(?:交接单|handoff|关于我|about\s+me)\s*\]|```+|~~~+)\s*$/i;
+const PROFILE_START = /(?:【\s*关于我(?:更新)?\s*】|\[\s*关于我(?:更新)?\s*\]|【\s*about\s+me\s*】|\[\s*about\s+me\s*\])/i;
+const CTX_INTRO = /(?:以下是我的「交接单」|Below is my Handoff sheet|我在用「交接单」|I use Handoff)/i;
+const CTX_RULE_END = /(?:——以下是我这次要说的——|— my message starts here —)/i;
+const CTX_RULE_LINE = /(?:【规矩】|\[Rule\]|如果这次聊天让某个项目|If this chat makes real progress|格式如下|Format\s*\(|如果聊出了我新的|If we establish new|<项目名>|<project name>|<新背景或偏好>|<new background)/i;
 
 const ALIASES = {
   name: ['项目名称', '项目名', '项目', 'project'],
@@ -149,4 +153,97 @@ function normalize(raw) {
   }
   const hasContent = out.progress || out.next || out.blockers || out.blockersNone || out.decisions;
   return hasContent ? out : null;
+}
+
+/** 剔除随开场包发送出去的那段「关于我」与模板，避免误抓回来 */
+function stripInjectedContext(lines) {
+  const out = [];
+  let skipping = false;
+  let sawRule = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!skipping && CTX_INTRO.test(line)) {
+      skipping = true;
+      sawRule = false;
+      continue;
+    }
+    if (skipping) {
+      if (CTX_RULE_END.test(line)) {
+        skipping = false;
+        continue;
+      }
+      if (/【规矩】|\[Rule\]/i.test(line)) sawRule = true;
+      if (sawRule && !line.trim() && i + 1 < lines.length && !CTX_RULE_LINE.test(lines[i + 1]) && !PROFILE_START.test(lines[i + 1]) && !START.test(lines[i + 1])) {
+        skipping = false;
+        continue;
+      }
+      if (sawRule && !CTX_RULE_LINE.test(line) && /^```/.test(line.trim())) {
+        skipping = false;
+        out.push(line);
+        continue;
+      }
+      if (sawRule && i === lines.length - 1) {
+        skipping = false;
+      }
+      continue;
+    }
+    out.push(line);
+  }
+  return out;
+}
+
+/**
+ * 从文字里找出【关于我】/ [ABOUT ME] 块并提取干净条目。
+ * @returns {string[]}
+ */
+export function parseProfileBlocks(text) {
+  const lines = stripInjectedContext(String(text ?? '').replace(/\r\n?/g, '\n').split('\n'));
+  const items = [];
+  const seen = new Set();
+  const pushItem = (raw) => {
+    let s = String(raw ?? '')
+      .replace(/^\s*\d{1,4}\s*(?=[-•*·]|\*\*|__)/, '')
+      .replace(/^\s*(?:[-*•·]|\d+[.)、])\s+/, '')
+      .trim();
+    s = s.replace(/^(?:\*\*|__)\s*/, '').replace(/\s*(?:\*\*|__)$/, '').trim();
+    if (!s) return;
+    if (PLACEHOLDER.test(s) || /<[^>]{1,30}>|＜[^＞]{1,30}＞/.test(s)) return;
+    if (NONE.test(s)) return;
+    const clean = s.slice(0, 200);
+    const k = normKey(clean);
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    items.push(clean);
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const m = PROFILE_START.exec(lines[i]);
+    if (!m) continue;
+    const inline = lines[i].slice(m.index + m[0].length).replace(/^[\s:：\-—]+/, '').trim();
+    if (inline && !/^```/.test(inline)) pushItem(inline);
+
+    let blank = 0;
+    let j = i + 1;
+    for (; j < lines.length && j < i + 45; j++) {
+      const line = lines[j];
+      if (END.test(line)) break;
+      if (START.test(line) || PROFILE_START.test(line)) {
+        j--;
+        break;
+      }
+      if (!line.trim()) {
+        blank++;
+        if (blank >= 2) break;
+        continue;
+      }
+      if (LINE_NO.test(line)) continue;
+      blank = 0;
+      const trimmed = line.replace(LEADING_NO, '').trim();
+      if (/^\s*(?:[-*•·]|\d+[.)、])\s+/.test(trimmed) || items.length < 40) {
+        pushItem(trimmed);
+      }
+    }
+    i = j;
+  }
+  return items;
 }

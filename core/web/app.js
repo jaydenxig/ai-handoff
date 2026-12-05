@@ -21,6 +21,18 @@ const L = {
     pasteTitle: '粘贴交接块', pasteDesc: '把 AI 回复里【交接单】开头的那段粘进来（整段回复也行），会自动存进对应项目。',
     pastePh: '【交接单】项目名\n进度：……\n下一步：……', pasteGo: '存进去', pasteNone: '没找到交接块：要有【交接单】开头、下面跟着“进度：”“下一步：”这样的几行。',
     pasteSaved: (n) => `已存进 ${n}`, pasteSame: '内容和原来一样，没有变化',
+    migrateBtn: '从老 AI 搬家', migrateTitle: '从老 AI 一键搬家',
+    migrateDesc: '在豆包、千问、DeepSeek、ChatGPT 等网页直接点输入框上方小标签里的「从当前 AI 搬家」最快；也可以复制下面这段话发给你最常用的 AI，它回复完会自动存进档案：',
+    migrateCopy: '复制搬家咒语',
+    discoverTitle: (n, names) => `发现你电脑里已有 ${n} 份 AI 背景文件（${names}）`,
+    discoverDesc: '只读扫描，不会改动原文件。你可以预览并一键导入「关于我」。',
+    discoverBtn: '预览并一键导入',
+    importTitle: '导入本机 AI 背景',
+    importDesc: '已自动过滤密钥等敏感行，勾选你想放进「关于我」的条目：',
+    importGo: '导入选中内容',
+    importNone: '请至少勾选一条内容',
+    importDone: (a, u) => `已导入「关于我」（新增 ${a} 条${u ? `，更新 ${u} 条` : ''}）`,
+    importSame: '这些条目「关于我」里都有了',
     newTitle: '新建项目', newDesc: '起个你一看就懂的名字。以后聊天提到这个名字，插件会自动带上它的交接单。', newPh: '比如：副业计划书', create: '新建',
     confirmDel: (n) => `删除「${n}」？删除后可以在撤销里找回。`,
     welcome: '三步用起来', welcomeDesc: '装好以后，你在任何 AI 里开新对话，交接单会自动带上；AI 聊出进展，会自动存回来。',
@@ -56,6 +68,18 @@ const L = {
     pasteTitle: 'Paste a handoff block', pasteDesc: 'Paste the [HANDOFF] part of an AI reply (or the whole reply). It is saved into the matching project.',
     pastePh: '[HANDOFF] Project name\nProgress: ...\nNext: ...', pasteGo: 'Save', pasteNone: 'No handoff block found. It needs a [HANDOFF] line followed by lines like "Progress:" and "Next:".',
     pasteSaved: (n) => `Saved to ${n}`, pasteSame: 'Nothing changed',
+    migrateBtn: 'Import from old AI', migrateTitle: 'Import memory from another AI',
+    migrateDesc: 'Fastest way: open ChatGPT, Claude, Gemini, DeepSeek… and click "Import memory" in the floating pill. Or copy this prompt and send it to any AI:',
+    migrateCopy: 'Copy migration prompt',
+    discoverTitle: (n, names) => `Found ${n} existing AI instruction file(s) on this Mac/PC (${names})`,
+    discoverDesc: 'Read-only scan — original files are never modified. Preview and import into "About me".',
+    discoverBtn: 'Preview & import',
+    importTitle: 'Import local AI instructions',
+    importDesc: 'Sensitive lines (keys/tokens) are filtered automatically. Pick items to add to "About me":',
+    importGo: 'Import selected',
+    importNone: 'Select at least one item',
+    importDone: (a, u) => `Updated "About me" (added ${a}${u ? `, updated ${u}` : ''})`,
+    importSame: 'Everything selected is already in "About me"',
     newTitle: 'New project', newDesc: 'Pick a name you will recognize. Mention it in a chat and the extension brings its handoff along.', newPh: 'e.g. Side project plan', create: 'Create',
     confirmDel: (n) => `Delete "${n}"? You can bring it back with Undo.`,
     welcome: 'Get started in 3 steps', welcomeDesc: 'Once set up, every new AI chat starts with your handoff, and progress flows back automatically.',
@@ -77,7 +101,7 @@ const L = {
 };
 let t = L.zh;
 
-const S = { state: null, sel: null, detail: null, editing: false, draft: '', rev: 0, showArchived: false, menu: false, profileDirty: false };
+const S = { state: null, sel: null, detail: null, editing: false, draft: '', rev: 0, showArchived: false, menu: false, profileDirty: false, discovered: [] };
 const isNarrow = () => matchMedia('(max-width: 860px)').matches;
 
 async function api(path, method = 'GET', body) {
@@ -150,6 +174,13 @@ async function load() {
   }
   if (S.sel.type === 'project') S.detail = await api(`/api/project?name=${encodeURIComponent(S.sel.name)}`).catch(() => null);
   render();
+  if (S.state.local && !S.discoveredLoaded) {
+    S.discoveredLoaded = true;
+    api('/api/discover').then((r) => {
+      S.discovered = r?.sources || [];
+      if (S.discovered.length && (S.sel?.type === 'profile' || !S.state.projects.length)) renderMain();
+    }).catch(() => {});
+  }
 }
 
 setInterval(async () => {
@@ -198,6 +229,18 @@ function renderSide() {
       ${S.showArchived ? archived.map(item).join('') : ''}` : ''}`;
 }
 
+function discoverBanner() {
+  if (!S.state?.local || !S.discovered?.length) return '';
+  const names = [...new Set(S.discovered.map((s) => s.source))].slice(0, 3).join('、');
+  return `<div class="discover-card">
+    <div>
+      <strong>${esc(t.discoverTitle(S.discovered.length, names))}</strong>
+      <span>${esc(t.discoverDesc)}</span>
+    </div>
+    <button class="btn primary small" data-act="openImport">${esc(t.discoverBtn)}</button>
+  </div>`;
+}
+
 function welcomeBanner() {
   const st = S.state;
   if (!st.local || st.projects.length) return '';
@@ -223,13 +266,15 @@ function renderMain() {
   const back = `<button class="btn small back" data-act="back">${t.back}</button>`;
   if (S.sel?.type === 'profile') {
     const md = S.profileDirty ? S.draft : S.state.profile;
-    $('#main').innerHTML = `<div class="main-inner">${back}${welcomeBanner()}
+    $('#main').innerHTML = `<div class="main-inner">${back}${welcomeBanner()}${discoverBanner()}
       <h1>${t.aboutMe}</h1>
       <p class="hint" style="margin:0 0 14px">${esc(t.profileHint)}</p>
       <textarea class="editor" id="profileEditor" spellcheck="false">${esc(md)}</textarea>
       <div class="actions">
         <button class="btn primary" data-act="saveProfile" ${S.profileDirty ? '' : 'disabled'}>${t.save}</button>
         <button class="btn" data-act="copyOverview">${t.copyOverview}</button>
+        <button class="btn" data-act="migrateModal">${t.migrateBtn}</button>
+        <button class="btn" data-act="undoProfile" ${S.state.profileHistoryCount ? '' : 'disabled'}>${t.undo}</button>
       </div>
       ${!S.state.local ? `<p class="hint">${t.mobileOnly}</p>` : ''}
     </div>`;
@@ -334,6 +379,37 @@ function newDialog() {
   });
 }
 
+async function migrateDialog() {
+  const { prompt } = await api('/api/migrate-prompt');
+  openModal(`<h2>${t.migrateTitle}</h2>
+    <p class="hint" style="margin:0 0 8px">${esc(t.migrateDesc)}</p>
+    <pre class="prompt-preview" id="migrateText">${esc(prompt)}</pre>
+    <div class="row">
+      <button class="btn" data-act="closeModal">${t.close}</button>
+      <button class="btn primary" data-act="copyMigrate">${t.migrateCopy}</button>
+    </div>`);
+}
+
+function importDialog() {
+  const groups = (S.discovered || [])
+    .map(
+      (src) => `<div class="import-group">
+        <div class="import-head"><span>${esc(src.label)}</span><code>${esc(src.displayPath)}</code></div>
+        <div class="import-list">${src.items
+          .map((item) => `<label><input type="checkbox" checked value="${esc(item)}"><span>${esc(item)}</span></label>`)
+          .join('')}</div>
+      </div>`,
+    )
+    .join('');
+  openModal(`<h2>${t.importTitle}</h2>
+    <p class="hint" style="margin:0 0 10px">${esc(t.importDesc)}</p>
+    ${groups}
+    <div class="row">
+      <button class="btn" data-act="closeModal">${t.cancel}</button>
+      <button class="btn primary" data-act="doImportLocal">${t.importGo}</button>
+    </div>`);
+}
+
 function settingsDialog() {
   const c = S.state.config;
   const sw = (key, on) => `<label class="switch"><input type="checkbox" data-setting="${key}" ${on ? 'checked' : ''}><span></span></label>`;
@@ -423,12 +499,19 @@ async function act(name, el) {
         if (!r.found) return toast(t.pasteNone);
         closeModal();
         const changed = r.results.filter((x) => x.changed);
-        if (!changed.length) return toast(t.pasteSame);
-        S.sel = { type: 'project', name: changed[0].project };
+        const profChanged = !!r.profile?.changed;
+        if (!changed.length && !profChanged) return toast(t.pasteSame);
+        if (changed.length) S.sel = { type: 'project', name: changed[0].project };
+        else if (profChanged) S.sel = { type: 'profile' };
         await load();
-        toast(t.pasteSaved(changed.map((x) => `「${x.project}」`).join('')), {
+        const names = [
+          ...(profChanged ? [`「${t.aboutMe}」`] : []),
+          ...changed.map((x) => `「${x.project}」`),
+        ].join('');
+        toast(t.pasteSaved(names), {
           label: t.undoBtn,
           run: async () => {
+            if (profChanged) await api('/api/undo', 'POST', { name: '__profile__' });
             for (const x of changed) await api('/api/undo', 'POST', { name: x.project });
             await load();
             toast(t.undone);
@@ -484,6 +567,41 @@ async function act(name, el) {
         await load();
         toast(t.saved);
         break;
+      case 'undoProfile':
+        await api('/api/undo', 'POST', { name: '__profile__' });
+        S.profileDirty = false;
+        await load();
+        toast(t.undone);
+        break;
+      case 'migrateModal':
+        await migrateDialog();
+        break;
+      case 'copyMigrate': {
+        const txt = $('#migrateText')?.textContent || '';
+        toast((await copyText(txt)) ? t.copied : t.copyFail);
+        break;
+      }
+      case 'openImport':
+        importDialog();
+        break;
+      case 'doImportLocal': {
+        const items = [...document.querySelectorAll('.import-list input[type="checkbox"]:checked')].map((el) => el.value);
+        if (!items.length) return toast(t.importNone);
+        const r = await api('/api/import-local', 'POST', { items });
+        closeModal();
+        if (!r.changed) return toast(t.importSame);
+        S.profileDirty = false;
+        await load();
+        toast(t.importDone(r.added?.length || 0, r.updated?.length || 0), {
+          label: t.undoBtn,
+          run: async () => {
+            await api('/api/undo', 'POST', { name: '__profile__' });
+            await load();
+            toast(t.undone);
+          },
+        });
+        break;
+      }
       case 'settings':
         settingsDialog();
         break;

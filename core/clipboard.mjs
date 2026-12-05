@@ -3,7 +3,7 @@
 
 import { execFile, spawn } from 'node:child_process';
 
-const MARK = /【\s*交接单\s*】|\[\s*交接单\s*\]|\[\s*handoff\s*\]/i;
+const MARK = /【\s*(?:交接单|关于我(?:更新)?)\s*】|\[\s*(?:交接单|handoff|关于我(?:更新)?|about\s+me)\s*\]/i;
 
 // macOS 的 pbpaste/pbcopy 按 LANG 决定编码；开机自启时没有 LANG，中文会变成问号
 const ENV = { ...process.env, LANG: /utf-?8/i.test(process.env.LANG || '') ? process.env.LANG : 'en_US.UTF-8' };

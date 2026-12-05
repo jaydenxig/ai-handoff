@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { parseBlocks } from '../lib/block.mjs';
+import { parseBlocks, parseProfileBlocks } from '../lib/block.mjs';
 import { mergeBlock } from '../lib/merge.mjs';
 import { parseProject, getField, serializeProject } from '../lib/format.mjs';
 import { matchProject, buildContext, summarize } from '../lib/context.mjs';
@@ -174,4 +174,53 @@ test('代码块带行号也能认出交接块（千问的样子）', () => {
   assert.equal(c.name, '副业');
   assert.equal(c.progress, '写完第三章');
   assert.equal(c.next, '定价');
+});
+
+test('parseProfileBlocks：认出【关于我】与 [ABOUT ME]，跳过开场包和占位符', () => {
+  const ctx = buildContext({ profileMd: '# 关于我\n- 我在做跨境电商\n', projects: [], mode: 'overview' });
+  assert.deepEqual(parseProfileBlocks(ctx), [], '开场包本身里的【关于我】不得被误抓');
+
+  const mixed = `${ctx}\n\n好的，记住啦：\n\`\`\`\n【关于我】\n- 职业：独立开发者\n- 沟通偏好：先给结论再给步骤\n- <新背景或偏好>\n\n【交接单】新项目\n进度：起步\n\`\`\``;
+  assert.deepEqual(parseProfileBlocks(mixed), ['职业：独立开发者', '沟通偏好：先给结论再给步骤']);
+
+  assert.deepEqual(parseProfileBlocks('1\n[ABOUT ME]\n2 - Runs an indie studio\n3 - Prefers concise bullets'), [
+    'Runs an indie studio',
+    'Prefers concise bullets',
+  ]);
+});
+
+test('Store：同时捕获【关于我】和多个项目，支持键更新与撤销', () => {
+  const s = new Store(tmpDir()).ensure();
+  assert.equal(s.profileIsEmpty(), true);
+
+  const r1 = s.capture(
+    `【关于我】
+- 职业：跨境电商卖家
+- 回答先给结论
+
+【交接单】选品手册
+进度：刚起步
+下一步：调研家居品类
+
+【交接单】短视频脚本
+进度：第一集大纲完成`,
+    '豆包',
+  );
+  assert.equal(r1.profile.changed, true);
+  assert.equal(r1.results.length, 2);
+  assert.equal(s.profileIsEmpty(), false);
+  assert.match(s.readProfile(), /职业：跨境电商卖家/);
+
+  // 同键更新 + 去重追加
+  const r2 = s.capture(`【关于我】\n- 职业：AI 创业与内容创作者\n- 回答先给结论\n- 不懂复杂代码`, 'DeepSeek');
+  assert.equal(r2.profile.changed, true);
+  assert.deepEqual(r2.profile.updated, ['职业：AI 创业与内容创作者']);
+  assert.deepEqual(r2.profile.added, ['不懂复杂代码']);
+  assert.doesNotMatch(s.readProfile(), /跨境电商卖家/);
+  assert.match(s.readProfile(), /AI 创业与内容创作者/);
+
+  // 撤销「关于我」回到上一个版本
+  const u = s.undo('__profile__');
+  assert.equal(u.profile, true);
+  assert.match(s.readProfile(), /跨境电商卖家/);
 });

@@ -36,19 +36,21 @@ irm https://raw.githubusercontent.com/jaydenxig/ai-handoff/main/install.ps1 | ie
 
 Or ask an AI that can run commands: *"Install https://github.com/jaydenxig/ai-handoff for me."*
 
-Or download `ai-handoff-v0.1.0.zip` from the [Releases page](https://github.com/jaydenxig/ai-handoff/releases/latest), unzip it, and run `sh install.sh --en` (`.\install.ps1` on Windows).
+Or download `ai-handoff-v0.2.0.zip` from the [Releases page](https://github.com/jaydenxig/ai-handoff/releases/latest), unzip it, and run `sh install.sh --en` (`.\install.ps1` on Windows).
 
 The installer fetches a portable Node.js if you don't have Node 18+ (no admin rights needed), starts the service at login, connects the AI apps you already have (backing up their configs first, and never touching a config it can't parse), and opens the Handoff page.
 
 **2. The browser extension** (Edge / Chrome): open `edge://extensions` or `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `~/.ai-handoff/app/extension` (Windows: `%USERPROFILE%\.ai-handoff\app\extension`). On a Mac the folder is hidden — press <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> in the file picker and paste the path.
 
-**3. Write a few lines "About me"** at <http://127.0.0.1:17171> and create a project or two. Mention a project's name in a chat and its handoff comes along.
+**3. Import your existing AI memory in 30 seconds** at <http://127.0.0.1:17171> (or write a few lines "About me"):
+- **From local AI tools**: The Handoff page detects existing `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` / Cursor rules read-only so you can preview and import them in one click.
+- **From web AIs**: On your first visit to ChatGPT, Claude, Gemini, DeepSeek, Doubao, or Qwen, click **`✨ Import memory`** in the floating pill — the AI summarizes your background and projects and the extension saves them automatically.
 
 ![AI Handoff Dashboard](assets/dashboard.png)
 
 ## Daily use
 
-- **Web chats**: type and send as usual in a new chat — the handoff rides along after your message. A small tag above the input shows what will be attached; click it to pick another project or skip this time. When the AI makes real progress (or you say "wrap up"), it ends its reply with a handoff block and the extension saves it, with an Undo button. Kimi ignores simulated sends: the handoff is placed in the box and you press Enter once more.
+- **Web chats**: type and send as usual in a new chat — the handoff rides along after your message and automatically collapses into a compact `📎 Handoff attached (click to expand)` pill inside your bubble so it never clutters the screen. When the AI makes real progress (or you say "wrap up"), it ends its reply with `[HANDOFF]` / `[ABOUT ME]` blocks and the extension saves both, with an Undo button. Kimi ignores simulated sends: the handoff is placed in the box and you press Enter once more.
 - **MCP apps**: restart them once after installing and choose "Always allow" the first time. Installed one of them later? Run `handoff setup`. For GUI MCP clients that import JSON (such as Cherry Studio), point `mcpServers["ai-handoff"]` to `~/.ai-handoff/bin/handoff` with `["mcp"]`.
 - **Other desktop apps**: <kbd>⌘/Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd> copies the context (the browser must be running), then paste. Copy the handoff block from the reply and it's saved, with a system notification.
 - **Phone**: Handoff page → Settings → Phone access (off by default), scan the QR code on the same Wi-Fi.

@@ -11,10 +11,10 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { dataDir, DEFAULT_PORT } from './paths.mjs';
 import { parseProject, serializeProject, newProjectDoc, setMeta, STATUS } from './format.mjs';
-import { parseBlocks } from './block.mjs';
+import { parseBlocks, parseProfileBlocks } from './block.mjs';
 import { mergeBlock } from './merge.mjs';
 import { summarize, buildContext, matchProject } from './context.mjs';
-import { safeFileName, fileStamp, normKey, bigrams } from './text.mjs';
+import { safeFileName, fileStamp, normKey, bigrams, stripComments } from './text.mjs';
 
 const HISTORY_KEEP = 30;
 
@@ -113,10 +113,63 @@ export class Store {
     }
   }
 
-  writeProfile(md) {
+  profileIsEmpty() {
+    return !stripComments(this.readProfile())
+      .replace(/^#.*$/m, '')
+      .trim();
+  }
+
+  writeProfile(md, { backup = true } = {}) {
     const old = this.readProfile();
-    if (old && old !== md) this.#backup('关于我', old);
+    if (backup && old && old !== md) this.#backup('关于我', old);
     writeAtomic(this.profileFile, md.endsWith('\n') ? md : md + '\n');
+  }
+
+  /** 按条目去重追加或按键更新「关于我」 */
+  updateProfileItems(items, _source = '') {
+    const cleanItems = (Array.isArray(items) ? items : [])
+      .map((x) => String(x ?? '').replace(/^\s*[-*•·]\s*/, '').trim().slice(0, 200))
+      .filter(Boolean);
+    if (!cleanItems.length) return { changed: false, added: [], updated: [] };
+
+    const lang = this.config().lang;
+    const raw = this.readProfile();
+    const isEmpty = this.profileIsEmpty();
+    const baseText = isEmpty ? (lang === 'en' ? '# About me\n' : '# 关于我\n') : raw.replace(/\r\n?/g, '\n');
+    const lines = baseText.split('\n');
+    while (lines.length && !lines[lines.length - 1].trim()) lines.pop();
+
+    const itemKeyOf = (s) => {
+      const stripped = s.replace(/^\s*[-*•·]\s*/, '').trim();
+      const m = /^([^：:]{2,12})[：:]\s*(.+)$/.exec(stripped);
+      return m ? { prefix: normKey(m[1]), full: normKey(stripped) } : { prefix: '', full: normKey(stripped) };
+    };
+
+    const existing = lines.map((l, idx) => ({ idx, ...itemKeyOf(l) })).filter((x) => x.full);
+    const added = [];
+    const updated = [];
+
+    for (const item of cleanItems) {
+      const k = itemKeyOf(item);
+      if (!k.full) continue;
+      if (existing.some((e) => e.full === k.full)) continue;
+      const samePrefix = k.prefix ? existing.find((e) => e.prefix === k.prefix) : null;
+      const lineOut = `- ${item}`;
+      if (samePrefix) {
+        lines[samePrefix.idx] = lineOut;
+        samePrefix.full = k.full;
+        updated.push(item);
+      } else {
+        lines.push(lineOut);
+        existing.push({ idx: lines.length - 1, ...k });
+        added.push(item);
+      }
+    }
+
+    if (!added.length && !updated.length) return { changed: false, added: [], updated: [] };
+    if (lines.length >= 2 && lines[0].startsWith('#') && lines[1].trim()) lines.splice(1, 0, '');
+    this.writeProfile(lines.join('\n') + '\n');
+    return { changed: true, added, updated };
   }
 
   // ---------- 项目 ----------
@@ -257,6 +310,16 @@ export class Store {
    * - 没有备份（说明是刚被自动新建的）→ 删掉它（也会留一份在 .history）
    */
   undo(name) {
+    if (name === '__profile__' || name === '关于我') {
+      const hist = this.history('关于我').filter((h) => h.tag === 'before');
+      const last = hist[0];
+      if (!last) throw new Error('没有可以撤销的记录');
+      const prev = fs.readFileSync(path.join(this.historyDir, last.file), 'utf8');
+      this.#backup('关于我', this.readProfile(), 'undone');
+      this.writeProfile(prev, { backup: false });
+      fs.rmSync(path.join(this.historyDir, last.file));
+      return { restored: true, profile: true };
+    }
     const p = this.findProject(name);
     const hist = this.history(p ? p.name : name).filter((h) => h.tag !== 'undone');
     if (!p) {
@@ -280,7 +343,7 @@ export class Store {
   }
 
   // ---------- 核心动作 ----------
-  /** 从一段文字里找交接块并存进去 */
+  /** 从一段文字里找交接块和【关于我】并存进去 */
   capture(text, source = '') {
     const lang = this.config().lang;
     const blocks = parseBlocks(text);
@@ -291,7 +354,13 @@ export class Store {
       if (r.changed) this.writeProject(r.name, r.md, { backup: !!existing });
       results.push({ project: r.name, created: !existing && r.changed, changed: r.changed });
     }
-    return { found: blocks.length, results };
+    const profileItems = parseProfileBlocks(text);
+    const profile = profileItems.length ? this.updateProfileItems(profileItems, source) : { changed: false, added: [], updated: [] };
+    return {
+      found: blocks.length + (profileItems.length ? 1 : 0),
+      results,
+      profile,
+    };
   }
 
   /** 存一个结构化的进展（MCP 用） */
