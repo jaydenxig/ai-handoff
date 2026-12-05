@@ -1,0 +1,61 @@
+{
+  "manifest_version": 3,
+  "name": "交接单 · AI Handoff",
+  "short_name": "交接单",
+  "version": "0.1.0",
+  "description": "让每个 AI 接上你的进度：新对话自动带上你的交接单，AI 聊出进展自动存回来。数据只存在你自己电脑上。",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "交接单",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "permissions": ["storage", "offscreen", "clipboardWrite", "notifications"],
+  "host_permissions": ["http://127.0.0.1:17171/*"],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.doubao.com/*",
+        "https://doubao.com/*",
+        "https://www.qianwen.com/*",
+        "https://qianwen.com/*",
+        "https://www.tongyi.com/*",
+        "https://tongyi.com/*",
+        "https://tongyi.aliyun.com/*",
+        "https://chat.deepseek.com/*",
+        "https://yuanbao.tencent.com/*",
+        "https://www.kimi.com/*",
+        "https://kimi.com/*",
+        "https://kimi.moonshot.cn/*",
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://claude.ai/*",
+        "https://gemini.google.com/*"
+      ],
+      "js": ["sites.js", "content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ],
+  "commands": {
+    "copy-context": {
+      "suggested_key": {
+        "default": "Ctrl+Shift+1",
+        "mac": "Command+Shift+1"
+      },
+      "description": "复制开场包（在任何软件里粘贴）",
+      "global": true
+    }
+  }
+}

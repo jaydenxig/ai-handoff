@@ -1,0 +1,19 @@
+{
+  "name": "ai-handoff",
+  "version": "0.1.0",
+  "description": "交接单：让每个 AI 接上你的进度（豆包、千问、Kimi、DeepSeek、元宝、ChatGPT、Gemini…）",
+  "type": "module",
+  "bin": {
+    "handoff": "core/cli.mjs"
+  },
+  "scripts": {
+    "test": "node --test core/test/*.test.mjs",
+    "start": "node core/cli.mjs start",
+    "icons": "node scripts/make-icons.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": "github:jaydenxig/ai-handoff",
+  "license": "MIT"
+}
