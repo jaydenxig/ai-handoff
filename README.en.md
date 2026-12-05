@@ -36,15 +36,15 @@ irm https://raw.githubusercontent.com/jaydenxig/ai-handoff/main/install.ps1 | ie
 
 Or ask an AI that can run commands: *"Install https://github.com/jaydenxig/ai-handoff for me."*
 
-Or download `ai-handoff-v0.2.0.zip` from the [Releases page](https://github.com/jaydenxig/ai-handoff/releases/latest), unzip it, and run `sh install.sh --en` (`.\install.ps1` on Windows).
+Or download `ai-handoff-v0.2.1.zip` from the [Releases page](https://github.com/jaydenxig/ai-handoff/releases/latest), unzip it, and run `sh install.sh --en` (`.\install.ps1` on Windows).
 
 The installer fetches a portable Node.js if you don't have Node 18+ (no admin rights needed), starts the service at login, connects the AI apps you already have (backing up their configs first, and never touching a config it can't parse), and opens the Handoff page.
 
 **2. The browser extension** (Edge / Chrome): open `edge://extensions` or `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose `~/.ai-handoff/app/extension` (Windows: `%USERPROFILE%\.ai-handoff\app\extension`). On a Mac the folder is hidden — press <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>G</kbd> in the file picker and paste the path.
 
 **3. Import your existing AI memory in 30 seconds** at <http://127.0.0.1:17171> (or write a few lines "About me"):
-- **From local AI tools**: The Handoff page detects existing `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` / Cursor rules read-only so you can preview and import them in one click.
-- **From web AIs**: On your first visit to ChatGPT, Claude, Gemini, DeepSeek, Doubao, or Qwen, click **`✨ Import memory`** in the floating pill — the AI summarizes your background and projects and the extension saves them automatically.
+- **From local AI tools**: `handoff setup` / `handoff import` (or the dashboard) detects existing `CLAUDE.md` / `AGENTS.md` / `GEMINI.md` / Cursor rules read-only, deduplicates near-duplicate lines, and can even ask your local `claude` / `gemini` / `codex` / `qwen` CLI (or web AI) to semantically merge them and split active projects automatically.
+- **From web AIs**: On your first visit to ChatGPT, Claude, Gemini, DeepSeek, Doubao, or Qwen, click **`✨ Import memory`** in the floating pill — the AI merges any local notes with your chat history and saves everything back automatically.
 
 ![AI Handoff Dashboard](assets/dashboard.png)
 
@@ -62,7 +62,7 @@ Plain Markdown files in `~/AI-Handoff`, backed up to `.history/` before every au
 ## Commands
 
 ```bash
-handoff status | start | open | copy [project] | save | setup | path | uninstall [--purge]
+handoff status | start | open | copy [project] | save | import | setup | path | uninstall [--purge]
 ```
 
 **Update**: run the install command again, then click "Reload" on the extension. **Uninstall**: `handoff uninstall` (your files are kept unless you add `--purge`).

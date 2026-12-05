@@ -9,6 +9,8 @@
 
 import { VERSION } from './lib/paths.mjs';
 import { truncate } from './lib/text.mjs';
+import { discoverLocalSources } from './lib/discover.mjs';
+import { formatSourcesMaterial } from './lib/organize.mjs';
 
 const INSTRUCTIONS_ZH = [
   '这是用户的「交接单」：记录用户是谁、手上每个项目做到哪了，在不同 AI 之间共用。',
@@ -16,6 +18,7 @@ const INSTRUCTIONS_ZH = [
   '2. 某个项目有了实质进展（做完一步、定了一件事、换了方向），或者用户说「收工」，调用 handoff_save 存进去。',
   '3. 项目名尽量沿用交接单里已有的名字。',
   '4. 如果了解到用户新的长期身份、业务方向或沟通偏好，调用 handoff_update_profile 更新「关于我」。',
+  '5. 如果首次调用 handoff_get 发现交接单为空，可调用 handoff_discover_local 只读查看电脑里已有的旧 AI 设定文件，做语义去重并拆出核心背景和项目后，调用 handoff_update_profile 和 handoff_save 帮用户一次性建档。',
 ].join('\n');
 
 const TOOLS = [
@@ -71,6 +74,13 @@ const TOOLS = [
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true },
   },
+  {
+    name: 'handoff_discover_local',
+    title: '发现本机旧 AI 背景',
+    description: '只读扫描电脑里已有的 CLAUDE.md、AGENTS.md、GEMINI.md、Cursor 规则等文件（已脱敏去重），便于首次建档时提纯拆分。',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true },
+  },
 ];
 
 const text = (t, isError = false) => ({ content: [{ type: 'text', text: t }], ...(isError ? { isError: true } : {}) });
@@ -110,6 +120,13 @@ function callTool(name, args, { store, source }) {
           return s;
         })
         .join('\n'),
+    );
+  }
+  if (name === 'handoff_discover_local') {
+    const sources = discoverLocalSources();
+    if (!sources.length) return text('电脑里没有找到可导入的旧 AI 背景文件。');
+    return text(
+      `发现 ${sources.length} 份本机旧 AI 背景文件（已过滤敏感信息并初步去重）：\n\n${formatSourcesMaterial(sources)}\n\n请做语义去重后调用 handoff_update_profile 更新「关于我」，并把提到的活跃项目分别用 handoff_save 存进去。`,
     );
   }
   return text(`没有这个工具：${name}`, true);

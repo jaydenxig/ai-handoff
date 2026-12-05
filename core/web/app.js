@@ -25,11 +25,16 @@ const L = {
     migrateDesc: '在豆包、千问、DeepSeek、ChatGPT 等网页直接点输入框上方小标签里的「从当前 AI 搬家」最快；也可以复制下面这段话发给你最常用的 AI，它回复完会自动存进档案：',
     migrateCopy: '复制搬家咒语',
     discoverTitle: (n, names) => `发现你电脑里已有 ${n} 份 AI 背景文件（${names}）`,
-    discoverDesc: '只读扫描，不会改动原文件。你可以预览并一键导入「关于我」。',
-    discoverBtn: '预览并一键导入',
+    discoverDesc: '只读扫描，不会改动原文件。支持跨文件自动去重，或让 AI 提纯并拆出项目。',
+    discoverBtn: '预览 / 交给 AI 整理',
+    discoverCliBtn: (name) => `✨ 用 ${name} 自动去重拆项目`,
+    discoverCliBusy: (name) => `正在用 ${name} 整理（约 10–30 秒）…`,
+    organizeCopyBtn: '✨ 复制给网页 AI 整理去重',
+    organizeCopied: '整理指令和旧资料已复制：贴到任意 AI 发送，回复完会自动存进档案柜',
+    organizeDone: (agent, pCount, prof) => `${agent} 已整理完毕：${prof ? '已更新「关于我」' : ''}${pCount ? `并拆出 ${pCount} 个项目` : ''}`,
     importTitle: '导入本机 AI 背景',
-    importDesc: '已自动过滤密钥等敏感行，勾选你想放进「关于我」的条目：',
-    importGo: '导入选中内容',
+    importDesc: (d) => `已自动过滤敏感行${d ? `并跨文件合并 ${d} 条重复内容` : ''}，勾选要导入的条目（或直接交给 AI 语义去重拆项目）：`,
+    importGo: '直接导入选中',
     importNone: '请至少勾选一条内容',
     importDone: (a, u) => `已导入「关于我」（新增 ${a} 条${u ? `，更新 ${u} 条` : ''}）`,
     importSame: '这些条目「关于我」里都有了',
@@ -72,10 +77,15 @@ const L = {
     migrateDesc: 'Fastest way: open ChatGPT, Claude, Gemini, DeepSeek… and click "Import memory" in the floating pill. Or copy this prompt and send it to any AI:',
     migrateCopy: 'Copy migration prompt',
     discoverTitle: (n, names) => `Found ${n} existing AI instruction file(s) on this Mac/PC (${names})`,
-    discoverDesc: 'Read-only scan — original files are never modified. Preview and import into "About me".',
-    discoverBtn: 'Preview & import',
+    discoverDesc: 'Read-only scan — original files are never modified. Auto-deduped, or let an AI organize into projects.',
+    discoverBtn: 'Preview / organize with AI',
+    discoverCliBtn: (name) => `✨ Auto-organize with ${name}`,
+    discoverCliBusy: (name) => `Organizing with ${name}…`,
+    organizeCopyBtn: '✨ Copy prompt for web AI',
+    organizeCopied: 'Copied! Paste into any AI chat — its reply will save back automatically',
+    organizeDone: (agent, pCount, prof) => `Organized via ${agent}: ${prof ? 'updated "About me"' : ''}${pCount ? ` + ${pCount} project(s)` : ''}`,
     importTitle: 'Import local AI instructions',
-    importDesc: 'Sensitive lines (keys/tokens) are filtered automatically. Pick items to add to "About me":',
+    importDesc: (d) => `Sensitive lines filtered${d ? ` and ${d} duplicate(s) merged` : ''}. Pick items or let AI deduplicate & split projects:`,
     importGo: 'Import selected',
     importNone: 'Select at least one item',
     importDone: (a, u) => `Updated "About me" (added ${a}${u ? `, updated ${u}` : ''})`,
@@ -101,7 +111,7 @@ const L = {
 };
 let t = L.zh;
 
-const S = { state: null, sel: null, detail: null, editing: false, draft: '', rev: 0, showArchived: false, menu: false, profileDirty: false, discovered: [] };
+const S = { state: null, sel: null, detail: null, editing: false, draft: '', rev: 0, showArchived: false, menu: false, profileDirty: false, discovered: [], deduped: 0, cliAgents: [], organizing: false };
 const isNarrow = () => matchMedia('(max-width: 860px)').matches;
 
 async function api(path, method = 'GET', body) {
@@ -178,6 +188,8 @@ async function load() {
     S.discoveredLoaded = true;
     api('/api/discover').then((r) => {
       S.discovered = r?.sources || [];
+      S.deduped = r?.deduped || 0;
+      S.cliAgents = r?.cliAgents || [];
       if (S.discovered.length && (S.sel?.type === 'profile' || !S.state.projects.length)) renderMain();
     }).catch(() => {});
   }
@@ -232,12 +244,16 @@ function renderSide() {
 function discoverBanner() {
   if (!S.state?.local || !S.discovered?.length) return '';
   const names = [...new Set(S.discovered.map((s) => s.source))].slice(0, 3).join('、');
+  const cli = S.cliAgents?.[0];
   return `<div class="discover-card">
     <div>
       <strong>${esc(t.discoverTitle(S.discovered.length, names))}</strong>
       <span>${esc(t.discoverDesc)}</span>
     </div>
-    <button class="btn primary small" data-act="openImport">${esc(t.discoverBtn)}</button>
+    <div class="discover-acts">
+      ${cli ? `<button class="btn primary small" data-act="organizeCli" data-agent="${esc(cli.id)}" ${S.organizing ? 'disabled' : ''}>${esc(S.organizing ? t.discoverCliBusy(cli.name) : t.discoverCliBtn(cli.name))}</button>` : ''}
+      <button class="btn ${cli ? '' : 'primary'} small" data-act="openImport">${esc(t.discoverBtn)}</button>
+    </div>
   </div>`;
 }
 
@@ -391,23 +407,36 @@ async function migrateDialog() {
 }
 
 function importDialog() {
+  const cli = S.cliAgents?.[0];
   const groups = (S.discovered || [])
     .map(
       (src) => `<div class="import-group">
-        <div class="import-head"><span>${esc(src.label)}</span><code>${esc(src.displayPath)}</code></div>
+        <div class="import-head">
+          <label><input type="checkbox" checked data-group-toggle="${esc(src.id)}"><span>${esc(src.label)}</span></label>
+          <code>${esc(src.displayPath)}</code>
+        </div>
         <div class="import-list">${src.items
-          .map((item) => `<label><input type="checkbox" checked value="${esc(item)}"><span>${esc(item)}</span></label>`)
+          .map((item) => `<label><input type="checkbox" checked data-group="${esc(src.id)}" value="${esc(item)}"><span>${esc(item)}</span></label>`)
           .join('')}</div>
       </div>`,
     )
     .join('');
   openModal(`<h2>${t.importTitle}</h2>
-    <p class="hint" style="margin:0 0 10px">${esc(t.importDesc)}</p>
+    <p class="hint" style="margin:0 0 10px">${esc(t.importDesc(S.deduped))}</p>
     ${groups}
     <div class="row">
       <button class="btn" data-act="closeModal">${t.cancel}</button>
+      <button class="btn" data-act="copyOrganize">${t.organizeCopyBtn}</button>
+      ${cli ? `<button class="btn" data-act="organizeCli" data-agent="${esc(cli.id)}">${esc(t.discoverCliBtn(cli.name))}</button>` : ''}
       <button class="btn primary" data-act="doImportLocal">${t.importGo}</button>
-    </div>`);
+    </div>`,
+  (m) => {
+    m.querySelectorAll('[data-group-toggle]').forEach((gt) =>
+      gt.addEventListener('change', () => {
+        m.querySelectorAll(`[data-group="${CSS.escape(gt.dataset.groupToggle)}"]`).forEach((cb) => (cb.checked = gt.checked));
+      }),
+    );
+  });
 }
 
 function settingsDialog() {
@@ -584,6 +613,39 @@ async function act(name, el) {
       case 'openImport':
         importDialog();
         break;
+      case 'copyOrganize': {
+        const { prompt } = await api('/api/organize-prompt');
+        toast((await copyText(prompt)) ? t.organizeCopied : t.copyFail);
+        break;
+      }
+      case 'organizeCli': {
+        if (S.organizing) break;
+        S.organizing = true;
+        closeModal();
+        renderMain();
+        try {
+          const r = await api('/api/organize-local', 'POST', { agentId: el.dataset.agent });
+          S.organizing = false;
+          const changed = (r.results || []).filter((x) => x.changed);
+          const profChanged = !!r.profile?.changed;
+          if (changed.length) S.sel = { type: 'project', name: changed[0].project };
+          await load();
+          toast(t.organizeDone(r.agent, changed.length, profChanged), {
+            label: t.undoBtn,
+            run: async () => {
+              if (profChanged) await api('/api/undo', 'POST', { name: '__profile__' });
+              for (const x of changed) await api('/api/undo', 'POST', { name: x.project });
+              await load();
+              toast(t.undone);
+            },
+          });
+        } catch (err) {
+          S.organizing = false;
+          renderMain();
+          throw err;
+        }
+        break;
+      }
       case 'doImportLocal': {
         const items = [...document.querySelectorAll('.import-list input[type="checkbox"]:checked')].map((el) => el.value);
         if (!items.length) return toast(t.importNone);

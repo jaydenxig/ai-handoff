@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { Store } from './lib/store.mjs';
+import { discoverLocalSources } from './lib/discover.mjs';
+import { detectCliAgents, runCliOrganize } from './lib/organize.mjs';
 import { VERSION, DEFAULT_PORT, homeDir, appHome, dataDir, repoRoot } from './lib/paths.mjs';
 
 const NAME = 'ai-handoff';
@@ -349,7 +351,7 @@ function openUrl(u) {
 }
 
 // ---------- 对外：setup / uninstall ----------
-export async function setup({ mcp = true, autostart = true, open = true, lang } = {}) {
+export async function setup({ mcp = true, autostart = true, open = true, autoImport = true, lang } = {}) {
   const store = new Store().ensure();
   if (lang) store.setConfig({ lang });
   EN = store.config().lang === 'en';
@@ -387,6 +389,22 @@ export async function setup({ mcp = true, autostart = true, open = true, lang } 
     for (const r of skipped) say(L(`   · ${r.name}：${r.reason}`, `   · ${r.name}: ${r.reason}`));
     const baks = res.filter((r) => r.backup).map((r) => tilde(r.backup));
     if (baks.length) say(L(`   改之前的配置已备份：${baks.join('；')}`, `   Previous configs backed up: ${baks.join('; ')}`));
+  }
+
+  // 自动借本机已登录 CLI AI 整理旧记忆（仅当档案为空且不是测试空跑模式时执行）
+  if (!NO_EXEC && autoImport && store.profileIsEmpty() && !store.listProjects().length) {
+    const sources = discoverLocalSources();
+    const agents = detectCliAgents();
+    if (sources.length && agents.length) {
+      say(L(`   发现 ${sources.length} 份本机 AI 背景文件，正在借 ${agents[0].name} 自动去重整理（最多等 45 秒）……`, `   Found ${sources.length} local AI note(s) — organizing with ${agents[0].name} (up to 45s)…`));
+      const org = await runCliOrganize({ store, sources, lang: store.config().lang });
+      if (org.ok) {
+        const pCount = org.results.filter((x) => x.changed).length;
+        say(L(`   ✓ ${org.agent} 已自动建档：${org.profile?.changed ? '更新了「关于我」' : ''}${pCount ? `并拆出 ${pCount} 个项目` : ''}`, `   ✓ Organized via ${org.agent}: ${org.profile?.changed ? 'updated "About me"' : ''}${pCount ? ` + ${pCount} project(s)` : ''}`));
+      } else {
+        say(L('   · 本机 AI 整理未完成，打开档案柜后可随时一键导入', '   · Skipped auto-organize for now — you can import anytime in the Handoff page'));
+      }
+    }
   }
 
   // 浏览器插件

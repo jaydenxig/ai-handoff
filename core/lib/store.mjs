@@ -14,7 +14,7 @@ import { parseProject, serializeProject, newProjectDoc, setMeta, STATUS } from '
 import { parseBlocks, parseProfileBlocks } from './block.mjs';
 import { mergeBlock } from './merge.mjs';
 import { summarize, buildContext, matchProject } from './context.mjs';
-import { safeFileName, fileStamp, normKey, bigrams, stripComments } from './text.mjs';
+import { safeFileName, fileStamp, normKey, bigrams, stripComments, isNearDuplicate } from './text.mjs';
 
 const HISTORY_KEEP = 30;
 
@@ -142,10 +142,10 @@ export class Store {
     const itemKeyOf = (s) => {
       const stripped = s.replace(/^\s*[-*•·]\s*/, '').trim();
       const m = /^([^：:]{2,12})[：:]\s*(.+)$/.exec(stripped);
-      return m ? { prefix: normKey(m[1]), full: normKey(stripped) } : { prefix: '', full: normKey(stripped) };
+      return m ? { prefix: normKey(m[1]), full: normKey(stripped), raw: stripped } : { prefix: '', full: normKey(stripped), raw: stripped };
     };
 
-    const existing = lines.map((l, idx) => ({ idx, ...itemKeyOf(l) })).filter((x) => x.full);
+    const existing = lines.map((l, idx) => ({ idx, ...itemKeyOf(l) })).filter((x) => x.full && !lines[x.idx].trim().startsWith('#'));
     const added = [];
     const updated = [];
 
@@ -158,12 +158,23 @@ export class Store {
       if (samePrefix) {
         lines[samePrefix.idx] = lineOut;
         samePrefix.full = k.full;
+        samePrefix.raw = item;
         updated.push(item);
-      } else {
-        lines.push(lineOut);
-        existing.push({ idx: lines.length - 1, ...k });
-        added.push(item);
+        continue;
       }
+      const near = existing.find((e) => isNearDuplicate(item, e.raw, 0.72));
+      if (near) {
+        if (item.length > near.raw.length + 2) {
+          lines[near.idx] = lineOut;
+          near.full = k.full;
+          near.raw = item;
+          updated.push(item);
+        }
+        continue;
+      }
+      lines.push(lineOut);
+      existing.push({ idx: lines.length - 1, ...k });
+      added.push(item);
     }
 
     if (!added.length && !updated.length) return { changed: false, added: [], updated: [] };

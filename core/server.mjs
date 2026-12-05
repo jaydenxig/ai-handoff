@@ -17,7 +17,8 @@ import { VERSION, repoRoot } from './lib/paths.mjs';
 import { parseProject } from './lib/format.mjs';
 import { normKey } from './lib/text.mjs';
 import { tr } from './lib/i18n.mjs';
-import { discoverLocalSources } from './lib/discover.mjs';
+import { discoverLocalSources, discoverLocalSummary } from './lib/discover.mjs';
+import { detectCliAgents, buildOrganizePrompt, runCliOrganize } from './lib/organize.mjs';
 import { handleRpc } from './mcp.mjs';
 
 const WEB_DIR = path.join(repoRoot, 'core', 'web');
@@ -232,13 +233,44 @@ export function createHandler({ store, status = {}, onConfigChange = () => {}, l
       return r;
     },
 
-    'GET /api/migrate-prompt': () => ({
-      prompt: tr(store.config().lang).migratePrompt,
-    }),
+    'GET /api/migrate-prompt': (_b, ctx) => {
+      const lang = store.config().lang;
+      if (ctx.local && ctx.url.searchParams.get('withLocal') === '1') {
+        const sources = discoverLocalSources();
+        if (sources.length) return { prompt: buildOrganizePrompt(sources, lang, { includeWebMemory: true }), withLocal: true };
+      }
+      return { prompt: tr(lang).migratePrompt, withLocal: false };
+    },
 
     'GET /api/discover': (_b, ctx) => {
       if (!ctx.local) throw Object.assign(new Error('只能在电脑上读取本机文件'), { status: 403 });
-      return { sources: discoverLocalSources() };
+      const { sources, deduped } = discoverLocalSummary();
+      const cliAgents = detectCliAgents().map(({ id, name }) => ({ id, name }));
+      return { sources, deduped, cliAgents };
+    },
+
+    'GET /api/organize-prompt': (_b, ctx) => {
+      if (!ctx.local) throw Object.assign(new Error('只能在电脑上生成本机整理指令'), { status: 403 });
+      const sources = discoverLocalSources();
+      if (!sources.length) throw Object.assign(new Error('电脑里没有找到旧 AI 背景文件'), { status: 404 });
+      return { prompt: buildOrganizePrompt(sources, store.config().lang) };
+    },
+
+    'POST /api/organize-local': async (b, ctx) => {
+      if (!ctx.local) throw Object.assign(new Error('只能在电脑上调用本机 AI 整理'), { status: 403 });
+      const sources = discoverLocalSources();
+      if (!sources.length) throw Object.assign(new Error('电脑里没有找到旧 AI 背景文件'), { status: 404 });
+      const r = await runCliOrganize({ store, sources, lang: store.config().lang, agentId: b?.agentId });
+      if (!r.ok) {
+        const msg =
+          r.reason === 'no-cli'
+            ? '没找到本机 AI 命令行（claude / gemini / codex / qwen）'
+            : r.reason === 'timeout'
+              ? `${r.agent || '本机 AI'} 整理超时了，可以点「交给网页 AI 整理」`
+              : `${r.agent || '本机 AI'} 整理失败，可以点「预览并导入」或「交给网页 AI 整理」`;
+        throw Object.assign(new Error(msg), { status: 422 });
+      }
+      return r;
     },
 
     'POST /api/import-local': (b, ctx) => {

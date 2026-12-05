@@ -1,6 +1,6 @@
 {
   "name": "ai-handoff",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "交接单：让每个 AI 接上你的进度（豆包、千问、Kimi、DeepSeek、元宝、ChatGPT、Gemini…）",
   "type": "module",
   "bin": {

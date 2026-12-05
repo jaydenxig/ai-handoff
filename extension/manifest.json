@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "交接单 · AI Handoff",
   "short_name": "交接单",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "让每个 AI 接上你的进度：新对话自动带上你的交接单，AI 聊出进展自动存回来。数据只存在你自己电脑上。",
   "icons": {
     "16": "icons/icon16.png",

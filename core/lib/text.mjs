@@ -26,6 +26,24 @@ export function bigrams(s) {
   return out;
 }
 
+/** 判断两句话是不是意思几乎重复（完全相同、包含或字词高度重合） */
+export function isNearDuplicate(a, b, threshold = 0.62) {
+  const na = normKey(a);
+  const nb = normKey(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length >= 6 && nb.length >= 6 && (na.includes(nb) || nb.includes(na))) return true;
+  const ba = bigrams(na);
+  const bb = bigrams(nb);
+  if (!ba.size || !bb.size) return false;
+  let inter = 0;
+  for (const x of ba) if (bb.has(x)) inter++;
+  const union = ba.size + bb.size - inter || 1;
+  const minSize = Math.min(ba.size, bb.size);
+  if (minSize >= 4 && inter / minSize >= 0.72) return true;
+  return inter / union >= threshold;
+}
+
 export function truncate(s, n) {
   const t = String(s ?? '').replace(/\s+/g, ' ').trim();
   return t.length > n ? t.slice(0, n - 1) + '…' : t;

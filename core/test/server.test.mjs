@@ -144,7 +144,7 @@ test('远程连接器：密钥不对就是 404，对了能用', async () => {
   const token = JSON.parse(fs.readFileSync(path.join(DATA, '.config.json'), 'utf8')).mcpToken;
   const r = await req('POST', `/mcp/${token}`, { headers: { Host: 'abc.trycloudflare.com' }, body: { jsonrpc: '2.0', id: 1, method: 'tools/list' } });
   assert.equal(r.status, 200);
-  assert.deepEqual(r.json.result.tools.map((x) => x.name), ['handoff_get', 'handoff_save', 'handoff_update_profile', 'handoff_list']);
+  assert.deepEqual(r.json.result.tools.map((x) => x.name), ['handoff_get', 'handoff_save', 'handoff_update_profile', 'handoff_list', 'handoff_discover_local']);
 });
 
 test('静态文件不能越界读', async () => {
@@ -212,11 +212,13 @@ test('v0.2 接口：搬家咒语、本机导入、关于我撤销、局域网禁
   const c = (await req('GET', `/?t=${token}`, { headers: lanHost })).headers['set-cookie'][0].split(';')[0];
   const denied = await req('GET', '/api/discover', { headers: { ...lanHost, Cookie: c } });
   assert.equal(denied.status, 403);
+  const deniedOrg = await req('POST', '/api/organize-local', { headers: { ...lanHost, Cookie: c }, body: {} });
+  assert.equal(deniedOrg.status, 403);
   await req('PUT', '/api/config', { body: { lan: { enabled: false } } });
   await new Promise((r) => setTimeout(r, 300));
 });
 
-test('MCP：handoff_update_profile 可更新关于我', async () => {
+test('MCP：handoff_update_profile 与 handoff_discover_local', async () => {
   const p = spawn(process.execPath, [path.join(ROOT, 'core/cli.mjs'), 'mcp'], { env: { ...process.env, HANDOFF_DATA: DATA }, stdio: ['pipe', 'pipe', 'inherit'] });
   const lines = [];
   let buf = '';
@@ -231,7 +233,9 @@ test('MCP：handoff_update_profile 可更新关于我', async () => {
   const sendMsg = (m) => p.stdin.write(JSON.stringify(m) + '\n');
   sendMsg({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'Cursor', version: '1' } } });
   sendMsg({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'handoff_update_profile', arguments: { items: ['擅长产品增长'] } } });
-  for (let i = 0; i < 40 && lines.length < 2; i++) await new Promise((r) => setTimeout(r, 50));
+  sendMsg({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'handoff_discover_local', arguments: {} } });
+  for (let i = 0; i < 40 && lines.length < 3; i++) await new Promise((r) => setTimeout(r, 50));
   p.kill();
   assert.match(lines.find((l) => l.id === 2).result.content[0].text, /已更新「关于我」/);
+  assert.ok(lines.find((l) => l.id === 3).result.content[0].text.length > 0);
 });

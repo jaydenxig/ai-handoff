@@ -19,8 +19,9 @@ const HELP = `交接单 ${VERSION} —— 让每个 AI 接上你的进度
   open             打开档案柜（在浏览器里管理你的交接单）
   copy [项目名]     把开场包复制到剪贴板，去任意 AI 里粘贴
   save             把剪贴板（或管道输入）里的交接块存进去
+  import           用本机已装的 AI CLI 自动去重整理旧记忆文件
   mcp              以 MCP 连接器方式运行（给 AI 软件调用）
-  setup            装好后的初始化：开机自启、接入 AI 软件
+  setup            装好后的初始化：开机自启、接入 AI 软件（加 --no-auto-import 跳过自动整理）
   uninstall        卸载（档案默认保留，加 --purge 连档案一起删）
   path             显示档案文件夹位置
   version          版本号
@@ -192,6 +193,31 @@ async function main() {
       return;
     }
 
+    case 'import': {
+      const store = new Store().ensure();
+      const { discoverLocalSources } = await import('./lib/discover.mjs');
+      const { detectCliAgents, runCliOrganize } = await import('./lib/organize.mjs');
+      const sources = discoverLocalSources();
+      if (!sources.length) {
+        console.log('电脑里没有找到旧 AI 背景文件（CLAUDE.md / AGENTS.md / GEMINI.md 等）。');
+        return;
+      }
+      const agents = detectCliAgents();
+      if (!agents.length) {
+        console.log(`发现了 ${sources.length} 份背景文件，但没找到 claude / gemini / codex / qwen 命令行。请运行 handoff open 在档案柜中预览导入或交给网页 AI 整理。`);
+        return;
+      }
+      console.log(`正在借 ${agents[0].name} 自动整理去重 ${sources.length} 份文件……`);
+      const r = await runCliOrganize({ store, sources, lang: store.config().lang });
+      if (!r.ok) {
+        console.log(`未能自动整理（${r.reason}），可在档案柜里手动或复制给网页 AI 整理。`);
+        process.exit(1);
+      }
+      if (r.profile?.changed) console.log(`✓ 更新「关于我」（新增 ${r.profile.added.length} 条，更新 ${r.profile.updated.length} 条）`);
+      for (const x of r.results) if (x.changed) console.log(`${x.created ? '✓ 新建' : '✓ 更新'}「${x.project}」`);
+      return;
+    }
+
     case 'mcp': {
       const { runStdio } = await import('./mcp.mjs');
       return runStdio({ store: new Store().ensure() });
@@ -203,6 +229,7 @@ async function main() {
         mcp: !has('--no-mcp'),
         autostart: !has('--no-autostart'),
         open: !has('--no-open'),
+        autoImport: !has('--no-auto-import'),
         lang: has('--en') ? 'en' : undefined,
       });
     }

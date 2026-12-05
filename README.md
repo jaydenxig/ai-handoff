@@ -70,7 +70,7 @@ irm https://raw.githubusercontent.com/jaydenxig/ai-handoff/main/install.ps1 | ie
 <details>
 <summary>连不上 GitHub 或不想直接跑在线脚本？下载离线压缩包安装</summary>
 
-1. 打开 [Releases 页面](https://github.com/jaydenxig/ai-handoff/releases/latest)，下载最新的 `ai-handoff-v0.2.0.zip` 并解压。
+1. 打开 [Releases 页面](https://github.com/jaydenxig/ai-handoff/releases/latest)，下载最新的 `ai-handoff-v0.2.1.zip` 并解压。
 2. 在解压后的文件夹里运行安装脚本：
    - **macOS / Linux**：终端执行 `sh install.sh`
    - **Windows**：PowerShell 执行 `.\install.ps1`
@@ -111,8 +111,8 @@ irm https://raw.githubusercontent.com/jaydenxig/ai-handoff/main/install.ps1 | ie
 
 如果你已经用 AI 很久了，不用对着空白框手打：
 
-- **① 一键导入本机 AI 背景文件**：如果你用过 Claude Code、Codex、Gemini CLI、Cursor、Antigravity 等工具，档案柜会自动只读发现这些设定文件，顶部弹出提示，预览后点一下 **「预览并一键导入」** 就能收进「关于我」（原文件一字不动）。
-- **② 在网页 AI 里点 1 下「一键搬家」**：第一次打开豆包、千问、DeepSeek、ChatGPT 等网页版，小标签会自动提示 **`✨ 把我在 XX 的记忆搬进来`**。点一下就会自动让老 AI 把你过往的身份和项目进度总结出来并存进档案柜（在多家用过的，每家进去点一次自动合并）。
+- **① 本机 AI 自动去重整理 + 拆项目**：如果你电脑里装了 `claude` / `gemini` / `codex` / `qwen` 命令行且已经登录，安装时（或运行 `handoff import` / 在档案柜点按钮）会自动借它帮你把多份 `CLAUDE.md`、`AGENTS.md`、`MEMORY.md` 做语义去重、提纯成「关于我」，顺便把里面的项目直接拆成独立交接单。没有命令行工具时，档案柜也会先自动合并跨文件重复句，支持预览或一键复制给任意网页 AI 整理。
+- **② 在网页 AI 里点 1 下「一键搬家」**：第一次打开豆包、千问、DeepSeek、ChatGPT 等网页版，小标签会自动提示 **`✨ 把我在 XX 的记忆搬进来`**。点一下就会把你本机旧背景和老 AI 里的历史记忆一起整理成「关于我」+ 多个项目并存回档案柜（在多家用过的，每家进去点一次自动合并）。
 - **③ 手写补充**：也可以在「关于我」写几行，比如：
 
   ```markdown

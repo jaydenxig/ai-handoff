@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { homeDir } from './paths.mjs';
-import { normKey, stripComments } from './text.mjs';
+import { normKey, stripComments, isNearDuplicate } from './text.mjs';
 
 const MAX_FILE_BYTES = 512 * 1024;
 const MAX_ITEMS_PER_FILE = 25;
@@ -127,9 +127,9 @@ function collectCandidateFiles() {
   return out;
 }
 
-/** 扫描本机已有 AI 工具规则文件，返回非空可导入列表 */
-export function discoverLocalSources() {
-  const results = [];
+/** 扫描本机已有 AI 工具规则文件并跨文件去重，返回 { sources, deduped } */
+export function discoverLocalSummary() {
+  const raw = [];
   for (const c of collectCandidateFiles()) {
     let items = [];
     try {
@@ -140,14 +140,43 @@ export function discoverLocalSources() {
       continue;
     }
     if (!items.length) continue;
-    results.push({
+    raw.push({
       id: c.id,
       source: c.source,
       label: c.label,
       displayPath: tilde(c.file),
-      count: items.length,
       items,
     });
   }
-  return results;
+
+  // 跨文件近似句去重：遇到近义或包含句时保留更完整的一条
+  const globalItems = [];
+  const dedupedGroups = raw.map((g) => ({ ...g, items: [] }));
+  let deduped = 0;
+  for (let sIdx = 0; sIdx < raw.length; sIdx++) {
+    for (const item of raw[sIdx].items) {
+      const dup = globalItems.find((g) => isNearDuplicate(item, g.text, 0.68));
+      if (dup) {
+        deduped++;
+        if (item.length > dup.text.length + 2) {
+          dup.text = item;
+          dedupedGroups[dup.sourceIdx].items[dup.itemIdx] = item;
+        }
+        continue;
+      }
+      const itemIdx = dedupedGroups[sIdx].items.length;
+      dedupedGroups[sIdx].items.push(item);
+      globalItems.push({ text: item, sourceIdx: sIdx, itemIdx });
+    }
+  }
+
+  const sources = dedupedGroups
+    .filter((g) => g.items.length > 0)
+    .map((g) => ({ ...g, count: g.items.length }));
+  return { sources, deduped };
+}
+
+/** 扫描本机已有 AI 工具规则文件，返回去重后的非空列表 */
+export function discoverLocalSources() {
+  return discoverLocalSummary().sources;
 }

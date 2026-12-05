@@ -204,8 +204,10 @@ textarea.field { min-height: 200px; resize: vertical; font: 13.5px/1.6 var(--mon
 .discover-card strong { display: block; font-size: 14.5px; color: var(--ink); }
 .discover-card span { display: block; font-size: 13px; color: var(--ink-2); margin-top: 2px; }
 .import-group { margin: 12px 0; border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; background: var(--bg); }
-.import-head { display: flex; justify-content: space-between; align-items: center; font-weight: 600; font-size: 13.5px; margin-bottom: 6px; }
-.import-head code { font: 11.5px var(--mono); color: var(--muted); font-weight: 400; }
+.import-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 600; font-size: 13.5px; margin-bottom: 6px; }
+.import-head label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.import-head code { font: 11.5px var(--mono); color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.discover-acts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .import-list { display: grid; gap: 6px; max-height: 220px; overflow: auto; }
 .import-list label { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; cursor: pointer; line-height: 1.45; }
 .prompt-preview {

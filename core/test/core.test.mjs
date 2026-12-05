@@ -9,6 +9,7 @@ import { mergeBlock } from '../lib/merge.mjs';
 import { parseProject, getField, serializeProject } from '../lib/format.mjs';
 import { matchProject, buildContext, summarize } from '../lib/context.mjs';
 import { Store } from '../lib/store.mjs';
+import { isNearDuplicate } from '../lib/text.mjs';
 import { tr } from '../lib/i18n.mjs';
 
 const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'handoff-test-'));
@@ -223,4 +224,15 @@ test('Store：同时捕获【关于我】和多个项目，支持键更新与撤
   const u = s.undo('__profile__');
   assert.equal(u.profile, true);
   assert.match(s.readProfile(), /跨境电商卖家/);
+
+  // 近义/包含句去重：更完整的一句替换旧句，不再重复追加
+  assert.equal(isNearDuplicate('请始终使用简体中文与我交流', '始终使用简体中文交流'), true);
+  const s2 = new Store(tmpDir()).ensure();
+  s2.updateProfileItems(['请用简体中文回复', '先给结论再解释原因']);
+  const dup = s2.updateProfileItems(['请用简体中文回复']);
+  assert.equal(dup.changed, false);
+  const upg = s2.updateProfileItems(['回答先给结论再解释原因，善用类比']);
+  assert.equal(upg.changed, true);
+  assert.equal(upg.updated.length, 1);
+  assert.equal(upg.added.length, 0);
 });

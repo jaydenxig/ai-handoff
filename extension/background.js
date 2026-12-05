@@ -109,7 +109,7 @@ async function handle(msg) {
       return hello(!!msg.force);
     case 'migratePrompt':
       try {
-        return await core('/api/migrate-prompt');
+        return await core('/api/migrate-prompt?withLocal=1');
       } catch {
         return null;
       }
