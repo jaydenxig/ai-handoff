@@ -489,6 +489,7 @@
       .pill.dim .logo { opacity: .72; filter: saturate(.4); }
       .pill.dim:hover .logo { opacity: 1; filter: none; }
       .pill button { all: unset; cursor: pointer; padding: 2px 5px; border-radius: 999px; line-height: 1.2; }
+      .pill .label-btn { display: inline-flex; align-items: center; gap: 5px; }
       .pill button:hover { background: rgba(0,0,0,.06); }
       .pill .x { color: #9aa0a6; font-size: 11px; padding: 2px 5px; }
       .pill .x:hover { color: #3c4043; background: rgba(0,0,0,.06); }
@@ -513,10 +514,12 @@
         .menu hr { border-top-color: #3a3d42; }
       }
     </style>
-    <div class="pill" part="pill"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="4" width="56" height="56" rx="16" fill="#c8553d"/><rect x="13" y="16" width="22" height="29" rx="4.5" fill="none" stroke="#fff" stroke-width="4.5" opacity=".58"/><rect x="28" y="20" width="23" height="29" rx="4.5" fill="#fff"/><path d="M33.5 31h12M33.5 38.5h8" stroke="#c8553d" stroke-width="4" stroke-linecap="round"/></svg><button class="label-btn"></button><button class="x" title="">✕</button></div>
+    <div class="pill" part="pill"><button class="label-btn" type="button"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="4" width="56" height="56" rx="16" fill="#c8553d"/><rect x="13" y="16" width="22" height="29" rx="4.5" fill="none" stroke="#fff" stroke-width="4.5" opacity=".58"/><rect x="28" y="20" width="23" height="29" rx="4.5" fill="#fff"/><path d="M33.5 31h12M33.5 38.5h8" stroke="#c8553d" stroke-width="4" stroke-linecap="round"/></svg><span class="label-txt"></span></button><button class="x" type="button" title="">✕</button></div>
     <div class="menu"></div>
     <div class="toast"><span class="msg"></span><button class="act"></button></div>`;
     document.documentElement.appendChild(host);
+    root.querySelector('.pill').addEventListener('mousedown', (e) => e.preventDefault());
+    root.querySelector('.menu').addEventListener('mousedown', (e) => e.preventDefault());
     root.querySelector('.label-btn').addEventListener('click', (e) => {
       e.stopPropagation();
       toggleMenu();
@@ -529,7 +532,10 @@
       renderPill();
     });
     document.addEventListener('click', (e) => {
-      if (!ours(e.target)) hideMenu();
+      if (!ours(e.target) && root?.querySelector('.menu')?.style.display === 'block') {
+        hideMenu();
+        renderPill();
+      }
     });
   }
 
@@ -572,7 +578,10 @@
     const ed = st.editor && document.contains(st.editor) ? st.editor : null;
     const label = labelFor();
     const focused = ed && (document.activeElement === ed || ed.contains(document.activeElement));
-    const show = ed && label && (st.armed || st.choice || focused) && (readEditor(ed).trim() || st.armed || st.choice || focused);
+    const menuOpen = root.querySelector('.menu').style.display === 'block';
+    const inOurs = document.activeElement === host || ours(document.activeElement);
+    const active = st.armed || st.choice || focused || menuOpen || inOurs;
+    const show = ed && label && active && (readEditor(ed).trim() || active);
     if (!show) {
       pill.style.display = 'none';
       hideMenu();
@@ -581,7 +590,7 @@
     pill.style.display = 'flex';
     pill.classList.toggle('on', shouldInject());
     pill.classList.toggle('dim', !shouldInject());
-    root.querySelector('.label-btn').textContent = label;
+    root.querySelector('.label-txt').textContent = label;
     const x = root.querySelector('.x');
     x.style.display = (st.settings.online || st.settings.cached) && (st.armed || st.choice) ? '' : 'none';
     x.textContent = shouldInject() ? '✕' : '↺';
@@ -611,15 +620,28 @@
     menu.querySelectorAll('button').forEach((b) =>
       b.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (b.dataset.p) st.choice = { mode: 'project', project: b.dataset.p };
-        else if (b.dataset.m === 'skip') st.choice = { skip: true };
-        else if (b.dataset.m === 'open') bridge({ type: 'openApp' });
-        else st.choice = { mode: b.dataset.m };
+        if (b.dataset.p) {
+          st.injected = false;
+          st.choice = { mode: 'project', project: b.dataset.p };
+        } else if (b.dataset.m === 'skip') {
+          st.choice = { skip: true };
+        } else if (b.dataset.m === 'open') {
+          bridge({ type: 'openApp' });
+        } else {
+          st.injected = false;
+          st.choice = { mode: b.dataset.m };
+        }
         hideMenu();
         renderPill();
+        if (st.editor && document.contains(st.editor)) st.editor.focus();
       }),
     );
-    const pill = root.querySelector('.pill').getBoundingClientRect();
+    const pillEl = root.querySelector('.pill');
+    if (pillEl.style.display === 'none') {
+      pillEl.style.display = 'flex';
+      positionUI();
+    }
+    const pill = pillEl.getBoundingClientRect();
     menu.style.display = 'block';
     const mh = menu.offsetHeight;
     menu.style.left = `${Math.min(window.innerWidth - 240, pill.left)}px`;
