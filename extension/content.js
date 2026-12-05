@@ -478,14 +478,20 @@
     root.innerHTML = `<style>
       :host { all: initial; }
       * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif; }
-      .pill { position: fixed; display: none; align-items: center; gap: 2px; height: 26px; padding: 0 4px 0 8px; border-radius: 999px;
-        background: rgba(255,255,255,.96); color: #444; border: 1px solid rgba(0,0,0,.1); box-shadow: 0 2px 10px rgba(0,0,0,.08);
-        font-size: 12px; white-space: nowrap; user-select: none; }
-      .pill.on { color: #9c3d28; border-color: rgba(200,85,61,.35); }
-      .pill.dim { color: #888; }
-      .pill .logo { width: 14px; height: 14px; border-radius: 4px; background: #c8553d; margin-right: 4px; flex-shrink: 0; }
-      .pill button { all: unset; cursor: pointer; padding: 2px 6px; border-radius: 999px; }
+      .pill { position: fixed; display: none; align-items: center; gap: 3px; height: 28px; padding: 0 5px 0 6px; border-radius: 999px;
+        background: rgba(255,255,255,.94); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+        color: #3c4043; border: 1px solid rgba(0,0,0,.09); box-shadow: 0 2px 10px rgba(0,0,0,.07);
+        font-size: 12px; white-space: nowrap; user-select: none; transition: border-color .15s, background .15s, box-shadow .15s; }
+      .pill:hover { box-shadow: 0 3px 14px rgba(0,0,0,.11); }
+      .pill.on { background: rgba(255,250,248,.96); color: #9c3d28; border-color: rgba(200,85,61,.32); font-weight: 500; }
+      .pill.dim { color: #70757a; }
+      .pill .logo { width: 16px; height: 16px; flex-shrink: 0; display: block; transition: opacity .15s, filter .15s; }
+      .pill.dim .logo { opacity: .72; filter: saturate(.4); }
+      .pill.dim:hover .logo { opacity: 1; filter: none; }
+      .pill button { all: unset; cursor: pointer; padding: 2px 5px; border-radius: 999px; line-height: 1.2; }
       .pill button:hover { background: rgba(0,0,0,.06); }
+      .pill .x { color: #9aa0a6; font-size: 11px; padding: 2px 5px; }
+      .pill .x:hover { color: #3c4043; background: rgba(0,0,0,.06); }
       .menu { position: fixed; display: none; min-width: 220px; max-height: 320px; overflow: auto; padding: 6px; border-radius: 12px;
         background: #fff; color: #222; border: 1px solid rgba(0,0,0,.1); box-shadow: 0 8px 30px rgba(0,0,0,.16); font-size: 13px; }
       .menu button { all: unset; display: block; width: 100%; box-sizing: border-box; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
@@ -498,14 +504,16 @@
         box-shadow: 0 8px 30px rgba(0,0,0,.25); }
       .toast button { all: unset; cursor: pointer; color: #f09a85; font-weight: 700; }
       @media (prefers-color-scheme: dark) {
-        .pill { background: rgba(38,40,44,.96); color: #ccc; border-color: rgba(255,255,255,.12); }
-        .pill.on { color: #f09a85; }
+        .pill { background: rgba(38,40,44,.94); color: #ccc; border-color: rgba(255,255,255,.12); }
+        .pill.on { background: rgba(54,36,32,.95); color: #f3a490; border-color: rgba(224,118,93,.38); }
+        .pill.dim { color: #9aa0a6; }
+        .pill .x:hover { color: #eee; background: rgba(255,255,255,.08); }
         .menu { background: #26282c; color: #eee; border-color: rgba(255,255,255,.12); }
         .menu button:hover { background: #33363b; }
         .menu hr { border-top-color: #3a3d42; }
       }
     </style>
-    <div class="pill" part="pill"><span class="logo"></span><button class="label-btn"></button><button class="x" title="">✕</button></div>
+    <div class="pill" part="pill"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true"><rect x="4" y="4" width="56" height="56" rx="16" fill="#c8553d"/><rect x="13" y="16" width="22" height="29" rx="4.5" fill="none" stroke="#fff" stroke-width="4.5" opacity=".58"/><rect x="28" y="20" width="23" height="29" rx="4.5" fill="#fff"/><path d="M33.5 31h12M33.5 38.5h8" stroke="#c8553d" stroke-width="4" stroke-linecap="round"/></svg><button class="label-btn"></button><button class="x" title="">✕</button></div>
     <div class="menu"></div>
     <div class="toast"><span class="msg"></span><button class="act"></button></div>`;
     document.documentElement.appendChild(host);
